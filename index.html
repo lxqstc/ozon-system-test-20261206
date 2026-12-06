@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ozon 店铺辅助管理系统 · 本地开发版</title>
+<meta name="description" content="Ozon 店铺辅助管理系统本地开发版：虚拟数据、页面与交互按原型实现。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <div id="sidebar"></div>
+  <div class="main">
+    <div id="topbar"></div>
+    <main id="view" class="view" aria-live="polite"></main>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<aside class="prd-drawer" id="prdDrawer" aria-label="PRD 说明">
+  <div class="prd-head">
+    <div><h3 id="prdTitle">PRD 说明</h3><div class="sub" id="prdSub"></div></div>
+    <button class="x" type="button" onclick="closePrd()" aria-label="关闭">✕</button>
+  </div>
+  <div class="prd-body" id="prdBody"></div>
+</aside>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+<div style="position:fixed;right:12px;bottom:12px;z-index:95;background:#0b1f3a;color:#fff;border-radius:999px;padding:5px 10px;font:11px/1.4 sans-serif;opacity:.88;box-shadow:0 6px 18px rgba(0,0,0,.18)">本地开发版 · 虚拟数据</div>
+
+
+<noscript><div style="padding:40px;font:14px/1.7 sans-serif">这个原型需要 JavaScript 才能查看交互。请用浏览器打开，并允许本地脚本运行。</div></noscript>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
