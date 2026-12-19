@@ -340,8 +340,8 @@
     let revSeries = D.trend30.revenue.slice(-range);
     let adSeries = D.trend30.adSpend.slice(-range);
     if (sel) {
-      const lastRev = D.trend30.revenue[D.trend30.revenue.length - 1];
-      const lastAd = D.trend30.adSpend[D.trend30.adSpend.length - 1];
+      const lastRev = D.trend30.revenue[D.trend30.revenue.length - 1] || 1;
+      const lastAd = D.trend30.adSpend[D.trend30.adSpend.length - 1] || 1;
       revSeries = revSeries.map(v => Math.round(sel.revenue30 / 30 * v / lastRev));
       adSeries = adSeries.map(v => Math.round(sel.adSpend30 / 30 * v / lastAd));
     }
@@ -349,6 +349,7 @@
     return `${pageHead('经营总览', '昨天赚了多少、哪里在漏钱、今天先处理什么。库存 / 利润 / 促销 KPI 点击可直接看 SKU 明细。',
       `<button class="btn sm" onclick="syncNow()">${icon('data', 13)} 同步</button><button class="btn sm primary" onclick="openWarningDetail('promo')">处理促销风险</button>`,
       `Ozon 辅助系统 / <b>经营总览</b>`)}
+      ${D.meta && D.meta.real && D.meta.real.enabled ? `<div class="banner blue" style="margin-bottom:10px"><div class="b-ico">i</div><div><b>真实数据模式</b> · ${esc(D.meta.real.shop || '')} · ${esc(D.meta.real.at || '')} · 商品 ${D.meta.real.products || 0} · 订单 ${D.meta.real.orders || 0}${D.meta.notes && D.meta.notes.length ? ' · ' + D.meta.notes.map(esc).join('；') : ''}<button class="btn sm" style="margin-left:8px" onclick="go('settings')">管理 / 同步</button></div></div>` : ''}
       ${state.ownerView ? `<div class="banner purple" style="margin-bottom:10px"><div class="b-ico">◉</div><div><b>老板视角 · 全部店铺汇总</b>：KPI 为 ${D.shops.filter(s => s.status === '已连接').length} 个已连接店铺合计；商品明细仅展示当前店铺「${esc(currentShop().name)}」。<button class="btn sm" style="margin-left:8px" onclick="go('settings')">管理店铺</button></div></div>` : ''}
       <div class="banner red" style="margin-bottom:12px"><div class="b-ico">⚠</div><div><b>${counts.promo} 个商品的活动价低于保本价</b>，预计单件亏损最高 ₽15.5。保本价来自「商品成本档案」。<button class="btn sm" style="margin-left:8px" onclick="openWarningDetail('promo')">查看是哪些 SKU</button></div></div>
       <div class="grid g6">
@@ -405,7 +406,7 @@
     const p = byId(state.product), st = invDetail(p), risk = p.promo && p.promo.risk;
     const bm = p.missingCost ? null : bestMargin(p), bmode = bestMode(p);
     const trend = D.trend30.revenue.slice(-14).map(v => Math.round(p.revenue30 / 30 * v / D.trend30.revenue[D.trend30.revenue.length - 1]));
-    return `${pageHead(esc(p.name), `${esc(p.offer)} · SKU ${p.sku} · 演示数据`, `<button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案 / 保本价</button><button class="btn sm" onclick="openWarehouse('${p.id}')">仓库明细</button><button class="btn sm" onclick="go('products')">返回列表</button><button class="btn sm primary" onclick="go('profit',{product:'${p.id}'})">利润测算</button>`, `Ozon 辅助系统 / 商品 / <b>商品 360</b>`)}
+    return `${pageHead(esc(p.name), `${esc(p.offer)} · SKU ${p.sku} · ${D.meta && D.meta.real && D.meta.real.enabled ? '真实数据' : '演示数据'}`, `<button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案 / 保本价</button><button class="btn sm" onclick="openWarehouse('${p.id}')">仓库明细</button><button class="btn sm" onclick="go('products')">返回列表</button><button class="btn sm primary" onclick="go('profit',{product:'${p.id}'})">利润测算</button>`, `Ozon 辅助系统 / 商品 / <b>商品 360</b>`)}
       <div class="card" style="margin-bottom:12px"><div class="p360-head">${thumb(p).replace('class="thumb"', 'class="p360-thumb"')}
         <div style="flex:1;min-width:0"><div class="flex between wrap"><div><h1 class="p360-title">${esc(p.name)}</h1><div class="p360-meta"><span>${esc(p.offer)}</span><span>SKU ${p.sku}</span><span class="pill ${st.tone}">${st.label}</span>${p.missingCost ? '<span class="pill warn">待补成本</span>' : ''}${risk ? '<span class="pill bad">活动价低于底价</span>' : ''}</div></div><div style="text-align:right"><div class="p360-price">${rub(p.price)}</div><div class="pmeta">${cny(p.priceCny)} · 建议零售价</div></div></div>
         <div class="grid g4" style="margin-top:14px">${kpi('总库存', n(stockTotal(p)) + ' 件', `rFBS ${p.stock.rfbs} · FBP ${p.stock.fbp} · OGL ${p.stock.ogl}`, '')}${kpi('近 30 天销量', n(p.sales30) + ' 件', rub(p.revenue30) + ' 销售额', '')}${kpi('广告占比', pct(p.adOrders30 / Math.max(1, p.sales30) * 100), `${p.adOrders30} 广告 / ${p.organicOrders30} 自然`, '')}${kpi('最优物流', p.missingCost ? '待补成本' : bmode, p.missingCost ? '成本档案未填写' : '利润率 ' + pct(bm), 'blue')}</div></div></div></div>
@@ -542,12 +543,14 @@
     if (n) n.textContent = '按当前参数，rFBS 建议售价 ' + rub(priceCny * fx) + '；若活动价低于保本价 ' + rub(beCny * fx) + ' 就会亏损。';
   }
 
+  window.__ozApplyCost = applyCostSettings;
   window.recalcPricing = recalcPricing;
   window.recalcProfit = recalcProfit;
 
   window.setPricingProduct = id => { state.pricingProduct = id; render(); };
   window.usePricing = () => toast('建议售价已记录（原型模拟）；真实落地会写入商品定价草稿');
   window.syncProducts = () => {
+    if (window.realSync) { window.realSync('products'); return; }
     toast('已从 Ozon API 同步 55 个商品并生成商品卡片（本地开发版）');
     fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module: 'products' }) }).catch(function () {});
   };
@@ -617,6 +620,7 @@
   }
 
   function keywordsFor(p) {
+    if (Array.isArray(p.keywords) && p.keywords.length) return p.keywords;
     if (p.id === 'p1') return D.keywords;
     const base = [
       p.search.top, 'ботинки для собак зимние', 'теплые сапожки для щенков', 'обувь для собак на липучке', 'товары для собак', 'подарок для собаки'
@@ -830,8 +834,8 @@
     return `${pageHead('历史订单', '保留现有订单查询，并与商品 360 / 利润联动。',
       `<button class="btn sm" onclick="exportOrders()">导出</button>`, `Ozon 辅助系统 / <b>历史订单</b>`)}
       <div class="toolbar"><input value="${esc(state.orderQuery)}" placeholder="订单号 / 货号 / SKU / 商品名" oninput="onOrderSearch(this.value)" style="min-width:300px"><button class="btn sm">近 7 天</button><button class="btn sm">近 30 天</button><span class="spacer"></span><span class="small muted">${list.length} 行</span></div>
-      <div class="grid g4">${kpi('订单数', '5', '当前筛选', 'blue')}${kpi('商品件数', '6', '')}${kpi('金额合计', rub(5706), '')}${kpi('明细行', n(list.length), '')}</div>
-      <div class="card flush" style="margin-top:12px"><div class="table-wrap"><table><thead><tr><th>时间</th><th>订单号</th><th>商品</th><th class="num">数量</th><th class="num">金额</th><th>状态</th><th>来源</th></tr></thead><tbody>${list.map(o => `<tr class="clickable" onclick="openProductByOffer('${o.offer}')"><td class="small">${o.t}</td><td class="mono small">${o.no}</td><td><div class="pname">${esc(o.name)}</div><div class="pmeta">${esc(o.offer)}</div></td><td class="num">${o.qty}</td><td class="num">${rub(o.amount)}</td><td><span class="pill ${o.status === '已送达' ? 'ok' : o.status === '运输中' ? 'info' : 'warn'}">${o.status}</span></td><td>FBS</td></tr>`).join('')}</tbody></table></div></div>`;
+      <div class="grid g4">${kpi('订单数', n(list.length), '当前筛选', 'blue')}${kpi('商品件数', n(list.reduce((a,o)=>a+Number(o.qty||0),0)), '')}${kpi('金额合计', rub(list.reduce((a,o)=>a+Number(o.amount||0),0)), '')}${kpi('明细行', n(list.length), '')}</div>
+      <div class="card flush" style="margin-top:12px"><div class="table-wrap"><table><thead><tr><th>时间</th><th>订单号</th><th>商品</th><th class="num">数量</th><th class="num">金额</th><th>状态</th><th>来源</th></tr></thead><tbody>${list.map(o => `<tr class="clickable" onclick="openProductByOffer('${o.offer}')"><td class="small">${o.t}</td><td class="mono small">${o.no}</td><td><div class="pname">${esc(o.name)}</div><div class="pmeta">${esc(o.offer)}</div></td><td class="num">${o.qty}</td><td class="num">${rub(o.amount)}</td><td><span class="pill ${o.status === '已送达' ? 'ok' : o.status === '运输中' ? 'info' : 'warn'}">${o.status}</span></td><td>${esc(o.src || 'FBS')}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
   function pageSettings() {
@@ -876,6 +880,17 @@
       <div class="grid g2" style="margin-top:14px">
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>告警</h3><span class="small muted">站内 + 可选外部</span></div>${[['促销低于保本价', true], ['库存断货/低库存', true], ['利润低于目标', true], ['同步失败', true], ['每日经营摘要', false]].map(([l, on]) => `<div class="flex between" style="padding:8px 0;border-bottom:1px dashed var(--line)"><span class="small">${l}</span><span class="pill ${on ? 'ok' : 'gray'}">${on ? '开启' : '关闭'}</span></div>`).join('')}<div class="param" style="margin-top:8px"><label>外部渠道</label><select style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option>仅站内</option><option>企业微信</option><option>邮件</option></select></div></div>
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>口径与主题</h3></div><div class="param"><label>日期口径</label><select style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option selected>莫斯科 T-1</option><option>中国 T-1</option><option>加权估算</option></select></div><div class="param"><label>主题</label><select onchange="setTheme(this.value)" style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option value="light" ${state.theme === 'light' ? 'selected' : ''}>浅色</option><option value="dark" ${state.theme === 'dark' ? 'selected' : ''}>深色</option></select></div><div class="small muted" style="margin-top:8px">口径切换会影响全站日期和广告归属，切换前会提示。凭证只存本地，日志脱敏。</div></div>
+      </div>
+      <div class="card pad" style="margin-top:12px" id="realDataCard">
+        <div class="card-head" style="padding:0 0 8px"><h3>真实数据接入</h3><span class="pill ${window.realIsBusy && window.realIsBusy() ? 'warn' : 'info'}">${window.realIsBusy && window.realIsBusy() ? '同步中' : 'Ozon API'}</span></div>
+        <div class="small muted">导入本机的 <code>shops.json</code>（或含 clientId / apiKey 的 config.json），通过现有 /proxy Worker 拉取真实商品、库存、订单、活动和关键词。密钥只保存在当前浏览器，不回显、不写入仓库。</div>
+        <div class="toolbar" style="margin-top:10px;flex-wrap:wrap">
+          <input id="realShopFile" type="file" accept=".json,application/json" onchange="realImportFile(this)">
+          <button class="btn sm primary" onclick="realSync('all')">拉取真实数据</button>
+          <button class="btn sm" onclick="realClear()">清除并回到演示</button>
+        </div>
+        ${window.realIsBusy && window.realIsBusy() ? `<div class="banner blue" style="margin-top:8px"><div class="b-ico">…</div><div>${esc(window.realBusyText())}</div></div>` : ''}
+        <div id="realStatus">${window.realStatusHTML ? window.realStatusHTML() : ''}</div>
       </div>
       <div class="card pad" style="margin-top:12px"><div class="card-head" style="padding:0 0 8px"><h3>关于原型</h3></div><div class="small" style="line-height:1.9">这是「原型兼 PRD」演示版：数据为脱敏样例，交互可点击，但不连接真实 Ozon API。多店铺、老板视角、成本档案均为演示数据，真实落地需按店铺独立凭证与本地数据库。<br><br>PRD 批注：点击顶部「PRD 批注」，页面会出现编号；点击编号查看页面目标、板块、交互、口径与验收。</div><button class="btn" style="margin-top:10px" onclick="openPrdIndex()">打开 PRD 索引</button></div>`;
   }
@@ -928,6 +943,7 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   window.go = go;
+  window.__ozRender = render;
   window.openProduct = id => go('product360', { product: id });
   window.openProductByOffer = offer => { const p = byOffer(offer); if (p) go('product360', { product: p.id }); };
   window.setShop = v => {
@@ -1340,6 +1356,7 @@
     modal('PRD 索引 · 页面地图', `<div class="small muted" style="margin-bottom:10px">点击进入页面并打开对应 PRD；开发批次见功能表。</div>${pages.map(k => { const p = D.prd[k]; return `<div class="prd-mod" style="cursor:pointer" onclick="closeModal();go('${k}');setTimeout(function(){openPrd('${k}')},220)"><b>${p.title}<span class="prd-tag">${p.version}</span></b><p>${p.goal}</p></div>`; }).join('')}`, `<button class="btn" onclick="window.print()">打印 PRD</button><button class="btn primary" onclick="closeModal()">关闭</button>`);
   };
   window.syncNow = () => {
+    if (window.realSync) { window.realSync('all'); return; }
     state.sync = 'sync'; render(); toast('同步任务已开始：价格 / 关键词 / 广告 / 库存 / 活动（原型模拟）');
     setTimeout(() => { state.sync = 'ok'; render(); toast('同步完成：5 个模块已更新（原型模拟）'); }, 1600);
   };
