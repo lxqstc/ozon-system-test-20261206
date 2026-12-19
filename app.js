@@ -93,7 +93,11 @@
     data: [['首页', 'dashboard'], ['数据中心', null]],
     settings: [['首页', 'dashboard'], ['设置', null]]
   };
-  const PAGE_PARENT = { product360: 'products' };
+  const PAGE_PARENT = {
+    dashboard: null, products: 'dashboard', product360: 'products', orders: 'dashboard', traffic: 'dashboard',
+    search: 'dashboard', promo: 'dashboard', profit: 'dashboard', pricing: 'dashboard', inventory: 'dashboard',
+    data: 'dashboard', settings: 'dashboard'
+  };
   function breadcrumbHTML() {
     const items = PAGE_CRUMBS[state.page] || [['首页', 'dashboard']];
     return items.map((it, i) => {
@@ -293,7 +297,13 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path d="${d}" fill="none" stroke="${color || 'var(--blue)'}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   }
 
-  const thumb = p => `<div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.parentNode.textContent='${p.emoji || '📦'}'">` : (p.emoji || '📦')}</div>`;
+  const thumb = p => {
+    let alt = p.imageAlt || '';
+    if (!alt && p.image) {
+      alt = String(p.image).includes('//cdn1.ozone.ru/') ? String(p.image).replace('//cdn1.ozone.ru/', '//ir.ozone.ru/') : String(p.image).replace('//ir.ozone.ru/', '//cdn1.ozone.ru/');
+    }
+    return `<div class="thumb">${p.image ? `<img src="${esc(p.image)}" data-alt="${esc(alt)}" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.alt&&!this.dataset.retried){this.dataset.retried='1';this.src=this.dataset.alt}else{this.parentNode.textContent='${p.emoji || '📦'}'}">` : (p.emoji || '📦')}</div>`;
+  };
   const billOf = p => ({ p1: 0.04, p2: 0.7, p3: 0.1, p4: 0.6, p5: 0.199, p6: 0.25 }[p.id] || '—');
   const stockBar = p => {
     const t = stockTotal(p);
@@ -415,6 +425,7 @@
     return `${pageHead('商品', '统一管理 SKU 的利润、库存、活动与成本档案；成本不再依赖本地 Excel。',
       `<button class="btn sm" onclick="syncProducts()">从 Ozon 同步</button><button class="btn sm" onclick="openNewProduct()">＋ 新产品</button><button class="btn sm" onclick="exportProducts()">导出当前筛选</button><button class="btn sm primary" onclick="go('profit')">利润测算</button>`,
       `Ozon 辅助系统 / <b>商品</b>`)}
+      ${!(D.meta && D.meta.real && D.meta.real.enabled) ? `<div class="banner orange"><div class="b-ico">!</div><div><b>当前还是演示数据</b>：商品主图是占位图标。请到「设置 → 真实数据接入」导入本机 <code>shops.json</code> 并拉取真实数据。<button class="btn sm" style="margin-left:8px" onclick="go('settings')">去导入</button></div></div>` : ''}
       <div class="toolbar" style="margin-bottom:10px">
         <span class="small muted">商品状态</span>
         <div class="chips">${[['all', '全部'], ['onsale', '当前在销'], ['preparing', '准备销售']].map(([k, l]) => `<button class="chip ${state.saleFilter === k ? 'on' : ''}" onclick="setSaleFilter('${k}')">${l}</button>`).join('')}</div>
@@ -962,9 +973,8 @@
   window.__ozRender = render;
   window.goBack = () => {
     const parent = PAGE_PARENT[state.page];
-    if (parent) { go(parent); return; }
-    if (window.history && window.history.length > 1) { window.history.back(); return; }
-    go('dashboard');
+    if (parent && parent !== state.page) { go(parent); return; }
+    toast('已经是首页');
   };
   window.openProduct = id => go('product360', { product: id });
   window.openProductByOffer = offer => { const p = byOffer(offer); if (p) go('product360', { product: p.id }); };
