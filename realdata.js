@@ -58,7 +58,8 @@
     }
     const s = creds[0];
     const live = meta && meta.at ? ' · 最近同步 ' + meta.at : '';
-    return '<div class="banner blue"><div class="b-ico">i</div><div><b>已导入：' + esc(s.name || '默认店铺') + '</b> · Client-Id ' + esc(mask(s.sellerClientId)) + ' · 密钥只在本机浏览器' + esc(live) + '</div></div>' +
+    const stockLive = meta && meta.real && meta.real.stockAt ? '<div class="small muted" style="margin-top:4px">库存同步：' + esc(meta.real.stockAt) + '</div>' : '';
+    return '<div class="banner blue"><div class="b-ico">i</div><div><b>已导入：' + esc(s.name || '默认店铺') + '</b> · Client-Id ' + esc(mask(s.sellerClientId)) + ' · 密钥只在本机浏览器' + esc(live) + '</div></div>' + stockLive +
       (meta && meta.notes && meta.notes.length ? '<div class="small muted" style="margin-top:6px">' + meta.notes.map(esc).join('；') + '</div>' : '');
   }
   function esc(s) {
@@ -154,9 +155,17 @@
       const comm = priceCny * 0.12;
       const zeroPlan = () => { const z = zero(); z.comm = comm; z.total = comm; z.profit = priceCny - comm; z.margin = priceCny ? (priceCny - comm) / priceCny * 100 : 0; return z; };
       const id = 'r' + String(it.id || it.sku || idx + 1).replace(/[^0-9a-zA-Z_]/g, '_');
+      const img = Array.isArray(it.primary_image) ? it.primary_image[0] : (typeof it.primary_image === 'string' ? it.primary_image : '');
+      const statusObj = it.statuses || {};
+      const statusCode = String(statusObj.status || '').toLowerCase();
+      const archived = !!it.is_archived;
+      const onsale = !archived && /^(price_sent|sold|on_sale|delivered|in_stock)/.test(statusCode);
       const p = {
         id, productId: it.id || '', offer, sku: String(it.sku || ''),
-        emoji: '📦', name: it.name || offer,
+        emoji: '📦', image: img || ((it.images || [])[0] || ''), name: it.name || offer,
+        status: statusObj.status_name || statusCode,
+        saleStatus: archived ? 'archived' : (onsale ? 'onsale' : 'preparing'),
+        archived,
         price: Math.round(priceRub * 100) / 100,
         priceCny: Math.round(priceCny * 100) / 100,
         stock: st, sales30: 0, revenue30: 0,
@@ -260,17 +269,32 @@
         const pd = await seller(shop, '/v1/actions/products', { action_id: a.id });
         prods = ((pd.result || {}).products || pd.products || []);
       } catch (e) {}
-      let risk = 0;
-      prods.forEach(ap => {
-        const p = products.find(x => String(x.productId) === String(ap.id));
-        if (p && p.floor && Number(ap.action_price) < Number(p.floor)) risk++;
+      const rows = prods.map(ap => {
+        const p = products.find(x => String(x.productId) === String(ap.id)) || {};
+        return {
+          id: ap.id, offer: p.offer || '', name: p.name || ('商品 #' + ap.id),
+          price: Number(ap.price || 0), actionPrice: Number(ap.action_price || 0),
+          maxActionPrice: Number(ap.max_action_price || 0)
+        };
       });
+      // 活动最高限价由 Ozon 后台设置；这里只展示，不再计算保本价 / 亏损提醒
+      if (a.is_participating) {
+        rows.forEach(r => {
+          const p = products.find(x => String(x.productId) === String(r.id));
+          if (p && !p.promo) p.promo = {
+            name: a.title || '平台活动', actionPrice: r.actionPrice,
+            maxActionPrice: r.maxActionPrice, floor: null, risk: false, loss: 0,
+            date: mmdd(a.date_start) + ' ~ ' + mmdd(a.date_end)
+          };
+        });
+      }
       out.push({
         id: 'a' + a.id, name: a.title || '未命名活动', type: a.action_type || '平台活动',
         start: mmdd(a.date_start), end: mmdd(a.date_end), discount: Number(a.discount_value || 0),
-        mine: prods.length || Number(a.participating_products_count || 0), risk,
+        mine: prods.length || Number(a.participating_products_count || 0), risk: 0,
+        products: rows,
         status: a.is_participating ? '进行中' : '未开始',
-        note: risk ? risk + ' 个商品低于保本价' : (prods.length ? '成本未录入时无法判断保本价' : '平台活动')
+        note: rows.length ? 'Ozon 活动最高限价已由后台设置' : '平台活动'
       });
       await sleep(120);
     }
@@ -331,14 +355,6 @@
         const o = ov[p.id];
         if (!o || !o.costSettings || !window.__ozApplyCost) return;
         window.__ozApplyCost(p, o.costSettings);
-        if (o.floor) {
-          p.floor = o.floor;
-          if (p.promo) {
-            p.promo.floor = o.floor;
-            p.promo.risk = p.promo.actionPrice < o.floor;
-            p.promo.loss = Math.max(0, o.floor - p.promo.actionPrice);
-          }
-        }
         if (o.weight) p.weight = o.weight;
         if (o.dims) p.dims = o.dims;
       });
@@ -370,6 +386,10 @@
     D.searchDaily = { labels: searchLabels, users };
     D.meta = Object.assign({}, D.meta || {}, meta || {});
     D.meta.real = Object.assign({}, meta && meta.real ? meta.real : {}, { enabled: true });
+    try {
+      const badge = document.getElementById('envBadge');
+      if (badge) badge.textContent = '云端测试版 · 真实数据';
+    } catch (e) {}
   }
 
   async function realSync(mode) {
@@ -413,7 +433,10 @@
       notes.push('广告商品级归因未接入，广告订单/曝光显示为 0');
       if (!kwCount) notes.push('关键词 T-2 无数据或需 Premium');
       const meta = {
-        real: { enabled: true, at: new Date().toLocaleString('zh-CN', { hour12: false }), shop: shop.name || '默认店铺', products: products.length, orders: orders.length, keywords: kwCount },
+        real: {
+          enabled: true, at: new Date().toLocaleString('zh-CN', { hour12: false }), stockAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+          stockDay: todayCN(), shop: shop.name || '默认店铺', products: products.length, orders: orders.length, keywords: kwCount
+        },
         notes
       };
       applyData(products, orders, activities, kw, meta);
@@ -444,6 +467,52 @@
     lastMeta = meta;
     if (window.__ozRender) window.__ozRender();
   }
+
+  async function refreshStock() {
+    const creds = loadCreds();
+    if (!creds.length) { toast('请先导入店铺 API'); return; }
+    if (busy) { toast('正在同步，请稍候…'); return; }
+    const shop = creds[0];
+    busy = '正在同步今日库存…'; lastError = '';
+    if (window.__ozRender) window.__ozRender();
+    try {
+      const fresh = await fetchProducts(shop);
+      const byOffer = {};
+      fresh.forEach(x => { byOffer[x.offer] = x; });
+      let updated = 0;
+      const products = (window.DATA && window.DATA.products) || [];
+      products.forEach(p => {
+        const f = byOffer[p.offer];
+        if (!f) return;
+        p.stock = f.stock; p.warehouses = f.warehouses;
+        p.price = f.price; p.priceCny = f.priceCny;
+        p.image = f.image || p.image; p.status = f.status;
+        p.saleStatus = f.saleStatus; p.archived = f.archived;
+        updated++;
+      });
+      const stamp = new Date().toLocaleString('zh-CN', { hour12: false });
+      const meta = readJson(LS_META) || { real: {}, notes: [] };
+      meta.real = Object.assign({}, meta.real || {}, { stockAt: stamp, stockDay: todayCN() });
+      lastMeta = meta;
+      writeJson(LS_META, meta);
+      const snap = {
+        products: window.DATA.products, orders: window.DATA.orders, activities: window.DATA.activities,
+        keywords: window.DATA.keywords, shops: window.DATA.shops, shopMetrics: window.DATA.shopMetrics,
+        trend: window.DATA.trend, trend30: window.DATA.trend30, trafficDaily: window.DATA.trafficDaily,
+        traffic30: window.DATA.traffic30, searchDaily: window.DATA.searchDaily, meta: meta
+      };
+      writeJson(LS_SNAP, snap);
+      window.DATA.meta = Object.assign({}, window.DATA.meta || {}, meta);
+      busy = '';
+      toast('今日库存已刷新：' + updated + ' 个 SKU');
+      if (window.__ozRender) window.__ozRender();
+    } catch (e) {
+      busy = ''; lastError = e.message || String(e);
+      toast('库存刷新失败：' + lastError);
+      if (window.__ozRender) window.__ozRender();
+    }
+  }
+  window.realRefreshStock = refreshStock;
 
   function realImportFile(input) {
     const file = input && input.files && input.files[0];
@@ -492,5 +561,12 @@
   (function boot() {
     if (!window.__OZON_PROTO_READY) { setTimeout(boot, 100); return; }
     applySnapshot();
+    // 每天首次打开时自动拉一次库存（静态站没有后台定时器，用打开页面触发）
+    try {
+      const meta = readJson(LS_META) || {};
+      if (window.DATA && window.DATA.meta && window.DATA.meta.real && window.DATA.meta.real.enabled && loadCreds().length) {
+        if (!meta.stockDay || meta.stockDay !== todayCN()) setTimeout(refreshStock, 900);
+      }
+    } catch (e) {}
   })();
 })();
