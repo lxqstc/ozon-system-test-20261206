@@ -157,14 +157,14 @@
       const id = 'r' + String(it.id || it.sku || idx + 1).replace(/[^0-9a-zA-Z_]/g, '_');
       const rawImg = Array.isArray(it.primary_image) ? it.primary_image[0] : (typeof it.primary_image === 'string' ? it.primary_image : '');
       const img = rawImg ? String(rawImg).replace('//ir.ozone.ru/', '//cdn1.ozone.ru/') : '';
-      const imgAlt = rawImg && img !== rawImg ? String(rawImg) : (img && img.includes('//cdn1.ozone.ru/') ? img.replace('//cdn1.ozone.ru/', '//ir.ozone.ru/') : '');
+      const localImg = img ? ('images/' + String(it.id || it.sku || (idx + 1)) + '.jpg') : '';
       const statusObj = it.statuses || {};
       const statusCode = String(statusObj.status || '').toLowerCase();
       const archived = !!it.is_archived;
       const onsale = !archived && /^(price_sent|sold|on_sale|delivered|in_stock)/.test(statusCode);
       const p = {
         id, productId: it.id || '', offer, sku: String(it.sku || ''),
-        emoji: '📦', image: img || ((it.images || [])[0] || ''), imageAlt: imgAlt, name: it.name || offer,
+        emoji: '📦', image: localImg, imageAlt: img, name: it.name || offer,
         status: statusObj.status_name || statusCode,
         saleStatus: archived ? 'archived' : (onsale ? 'onsale' : 'preparing'),
         archived,
@@ -361,6 +361,13 @@
         if (o.dims) p.dims = o.dims;
       });
     } catch (e) {}
+    // 旧快照里是 Ozon 远程主图：统一改成站内镜像图，加载更快更稳；缺文件时 onerror 再回退 Ozon
+    productList.forEach(p => {
+      if (p.productId && p.image && !String(p.image).startsWith('images/')) {
+        if (!p.imageAlt) p.imageAlt = p.image;
+        p.image = 'images/' + String(p.productId) + '.jpg';
+      }
+    });
     replace('orders', orderList);
     replace('activities', activityList);
     replace('keywords', keywordsForSnapshot || []);
