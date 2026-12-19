@@ -565,7 +565,10 @@
     try {
       const meta = readJson(LS_META) || {};
       if (window.DATA && window.DATA.meta && window.DATA.meta.real && window.DATA.meta.real.enabled && loadCreds().length) {
-        if (!meta.stockDay || meta.stockDay !== todayCN()) setTimeout(refreshStock, 900);
+        // 旧快照没有主图/在销状态：自动全量拉一次；否则按天刷新库存
+        const needFull = (window.DATA.products || []).some(p => p.image === undefined || p.saleStatus === undefined);
+        if (needFull) setTimeout(() => realSync('all'), 900);
+        else if (!meta.stockDay || meta.stockDay !== todayCN()) setTimeout(refreshStock, 900);
       }
     } catch (e) {}
   })();
