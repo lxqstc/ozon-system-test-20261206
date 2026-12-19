@@ -280,3 +280,8 @@ body.prd-on .prd-pin{display:inline-block}
 @media(max-width:1080px){.sidebar{width:66px;flex:0 0 66px;padding:14px 8px}.logo b,.logo span,.nav-group,.nav-item span,.sidebar-foot{display:none}.logo{justify-content:center;padding:4px 0 14px}.nav-item{justify-content:center;padding:10px}.main{margin-left:66px}.topbar{padding:0 14px}.top-search{max-width:280px}.p360-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:860px){.g3,.g4,.g5,.g6,.g2{grid-template-columns:1fr}.top-search{display:none}.view{padding:14px 12px 40px}.p360-head{flex-direction:column}.p360-grid{grid-template-columns:1fr}.top-actions .status-chip{display:none}}
 @media print{.sidebar,.topbar,.page-actions,.prd-pin,.prd-drawer{display:none!important}.main{margin-left:0}.view{padding:0}.card{break-inside:avoid}}
+
+.thumb img,.p360-thumb img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+.breadcrumb a{color:var(--muted);text-decoration:none}
+.breadcrumb a:hover{color:var(--blue)}
+.breadcrumb .back-btn{padding:3px 8px;margin-right:4px}
