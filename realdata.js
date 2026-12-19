@@ -155,14 +155,16 @@
       const comm = priceCny * 0.12;
       const zeroPlan = () => { const z = zero(); z.comm = comm; z.total = comm; z.profit = priceCny - comm; z.margin = priceCny ? (priceCny - comm) / priceCny * 100 : 0; return z; };
       const id = 'r' + String(it.id || it.sku || idx + 1).replace(/[^0-9a-zA-Z_]/g, '_');
-      const img = Array.isArray(it.primary_image) ? it.primary_image[0] : (typeof it.primary_image === 'string' ? it.primary_image : '');
+      const rawImg = Array.isArray(it.primary_image) ? it.primary_image[0] : (typeof it.primary_image === 'string' ? it.primary_image : '');
+      const img = rawImg ? String(rawImg).replace('//ir.ozone.ru/', '//cdn1.ozone.ru/') : '';
+      const imgAlt = rawImg && img !== rawImg ? String(rawImg) : (img && img.includes('//cdn1.ozone.ru/') ? img.replace('//cdn1.ozone.ru/', '//ir.ozone.ru/') : '');
       const statusObj = it.statuses || {};
       const statusCode = String(statusObj.status || '').toLowerCase();
       const archived = !!it.is_archived;
       const onsale = !archived && /^(price_sent|sold|on_sale|delivered|in_stock)/.test(statusCode);
       const p = {
         id, productId: it.id || '', offer, sku: String(it.sku || ''),
-        emoji: '📦', image: img || ((it.images || [])[0] || ''), name: it.name || offer,
+        emoji: '📦', image: img || ((it.images || [])[0] || ''), imageAlt: imgAlt, name: it.name || offer,
         status: statusObj.status_name || statusCode,
         saleStatus: archived ? 'archived' : (onsale ? 'onsale' : 'preparing'),
         archived,
@@ -486,7 +488,7 @@
         if (!f) return;
         p.stock = f.stock; p.warehouses = f.warehouses;
         p.price = f.price; p.priceCny = f.priceCny;
-        p.image = f.image || p.image; p.status = f.status;
+        p.image = f.image || p.image; p.imageAlt = f.imageAlt || p.imageAlt; p.status = f.status;
         p.saleStatus = f.saleStatus; p.archived = f.archived;
         updated++;
       });
