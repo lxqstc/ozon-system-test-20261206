@@ -31,7 +31,7 @@
     range: 14, chartRange: 14, trafficRange: 7, searchRange: 7, kwSort: 'users',
     dashRange: 14, dashProduct: 'all',
     product: 'p1', profitProduct: 'p1', searchProduct: 'p1', trafficProduct: 'p1',
-    prodFilter: 'all', prodQuery: '', invFilter: 'all', invQuery: '',
+    prodFilter: 'all', saleFilter: 'onsale', prodQuery: '', invFilter: 'all', invQuery: '',
     promoOnlyRisk: false, compare: true, prdOn: false, theme: 'light',
     invLowDays: 14, invSlowStock: 50, invSlowSales: 1,
     simPrice: null, adPct: 10, fx: 12.25, orderQuery: '', sync: 'ok', prdPage: null
@@ -79,17 +79,39 @@
   ];
 
   const ACTIVE_NAV = page => page === 'product360' ? 'products' : page;
+  const PAGE_CRUMBS = {
+    dashboard: [['首页', null]],
+    products: [['首页', 'dashboard'], ['商品', 'products']],
+    product360: [['首页', 'dashboard'], ['商品', 'products'], ['商品 360', null]],
+    orders: [['首页', 'dashboard'], ['历史订单', null]],
+    traffic: [['首页', 'dashboard'], ['流量结构', null]],
+    search: [['首页', 'dashboard'], ['搜索可见性', null]],
+    promo: [['首页', 'dashboard'], ['促销活动', null]],
+    profit: [['首页', 'dashboard'], ['利润测算', null]],
+    pricing: [['首页', 'dashboard'], ['定价计算器', null]],
+    inventory: [['首页', 'dashboard'], ['库存中心', null]],
+    data: [['首页', 'dashboard'], ['数据中心', null]],
+    settings: [['首页', 'dashboard'], ['设置', null]]
+  };
+  const PAGE_PARENT = { product360: 'products' };
+  function breadcrumbHTML() {
+    const items = PAGE_CRUMBS[state.page] || [['首页', 'dashboard']];
+    return items.map((it, i) => {
+      const last = i === items.length - 1;
+      return last ? `<b>${it[0]}</b>` : `<a href="javascript:void(0)" onclick="go('${it[1]}')">${it[0]}</a><span>/</span>`;
+    }).join('');
+  }
 
   function targetMarginOf(p) { return (p.costSettings && Number(p.costSettings.targetMargin)) || 15; }
-  function profitWarning(p) { return !p.missingCost && bestMargin(p) != null && bestMargin(p) < targetMarginOf(p); }
+  function profitWarning(p) { return false; }
   function warningCounts() {
-    if (state.ownerView) return { stock: D.shopMetrics.all.low, profit: D.shopMetrics.all.profit, promo: D.shopMetrics.all.promo };
-    if (state.shopId === 'shop2') return { stock: 1, profit: 2, promo: 1 };
+    if (state.ownerView) return { stock: D.shopMetrics.all.low, profit: 0, promo: 0 };
+    if (state.shopId === 'shop2') return { stock: 1, profit: 0, promo: 0 };
     if (state.shopId === 'shop3') return { stock: 0, profit: 0, promo: 0 };
     return {
       stock: P.filter(p => invDetail(p).key !== 'healthy').length,
-      profit: P.filter(profitWarning).length,
-      promo: P.filter(p => p.promo && p.promo.risk).length
+      profit: 0,
+      promo: 0
     };
   }
   function navBadge(page) {
@@ -122,7 +144,7 @@
   }
 
   function pageHead(title, sub, actions, crumb) {
-    return `<div class="breadcrumb">${crumb || 'Ozon 看板'}</div>
+    return `<div class="breadcrumb"><button class="btn sm ghost back-btn" onclick="goBack()" title="返回上一级">← 返回</button>${PAGE_CRUMBS[state.page] ? breadcrumbHTML() : (crumb || 'Ozon 看板')}</div>
       <div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><div class="page-actions">${actions || ''}</div></div>`;
   }
   const prdPin = (page, n) => `<button class="prd-pin" onclick="openPrd('${page}',${n})" title="PRD 说明">${n}</button>`;
@@ -271,7 +293,7 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path d="${d}" fill="none" stroke="${color || 'var(--blue)'}" stroke-width="1.7" stroke-linecap="round"/></svg>`;
   }
 
-  const thumb = p => `<div class="thumb">${p.emoji || '📦'}</div>`;
+  const thumb = p => `<div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.parentNode.textContent='${p.emoji || '📦'}'">` : (p.emoji || '📦')}</div>`;
   const billOf = p => ({ p1: 0.04, p2: 0.7, p3: 0.1, p4: 0.6, p5: 0.199, p6: 0.25 }[p.id] || '—');
   const stockBar = p => {
     const t = stockTotal(p);
@@ -303,6 +325,8 @@
 
   function filteredProducts() {
     let list = P.slice();
+    if (state.saleFilter === 'onsale') list = list.filter(p => (p.saleStatus || 'onsale') === 'onsale');
+    if (state.saleFilter === 'preparing') list = list.filter(p => p.saleStatus === 'preparing');
     const q = state.prodQuery.trim().toLowerCase();
     if (q) list = list.filter(p => (p.name + p.offer + p.sku).toLowerCase().includes(q));
     if (state.prodFilter === 'loss') list = list.filter(profitWarning);
@@ -313,7 +337,7 @@
   }
 
   function productRow(p) {
-    const st = invDetail(p), risk = p.promo && p.promo.risk;
+    const st = invDetail(p);
     return `<tr class="clickable" onclick="openProduct('${p.id}')">
       <td><div class="flex">${thumb(p)}<div><div class="pname">${esc(p.name)}</div><div class="pmeta">${esc(p.offer)} · SKU ${p.sku}</div></div></div></td>
       <td class="num">${rub(p.price)}<div class="pmeta">${cny(p.priceCny)}</div></td>
@@ -321,7 +345,7 @@
       <td><span class="pill ${p.missingCost ? 'gray' : 'info'}">${p.missingCost ? '待补成本' : bestMode(p)}</span></td>
       <td>${stockBar(p)}<div class="pmeta">${stockTotal(p)} 件 · 可售 ${daysCoverText(p)}</div></td>
       <td class="num">${pct(p.adOrders30 / Math.max(1, p.sales30) * 100)}</td>
-      <td>${risk ? '<span class="pill bad"><span class="dot"></span>低于底价</span>' : (p.promo ? '<span class="pill ok">价格安全</span>' : '<span class="pill gray">未参加</span>')}</td>
+      <td>${p.promo ? `<span class="pill info">${esc(p.promo.name)}</span>` : '<span class="pill gray">未参加</span>'}</td>
       <td><span class="pill ${st.tone}">${st.label}</span></td>
       <td><button class="btn sm" onclick="event.stopPropagation();openCostArchive('${p.id}')">${p.missingCost ? '补成本' : '成本档案'}</button></td>
     </tr>`;
@@ -346,24 +370,25 @@
       adSeries = adSeries.map(v => Math.round(sel.adSpend30 / 30 * v / lastAd));
     }
     const top = (sel ? [sel] : P).slice(0, 6);
-    return `${pageHead('经营总览', '昨天赚了多少、哪里在漏钱、今天先处理什么。库存 / 利润 / 促销 KPI 点击可直接看 SKU 明细。',
-      `<button class="btn sm" onclick="syncNow()">${icon('data', 13)} 同步</button><button class="btn sm primary" onclick="openWarningDetail('promo')">处理促销风险</button>`,
+    const low10 = P.filter(p => stockTotal(p) < 10);
+    return `${pageHead('经营总览', '昨天赚了多少、哪里在漏钱、今天先处理什么。库存 / 订单 / 活动 KPI 点击可直接看 SKU 明细。',
+      `<button class="btn sm" onclick="syncNow()">${icon('data', 13)} 同步</button><button class="btn sm primary" onclick="go('inventory')">查看低库存</button>`,
       `Ozon 辅助系统 / <b>经营总览</b>`)}
-      ${D.meta && D.meta.real && D.meta.real.enabled ? `<div class="banner blue" style="margin-bottom:10px"><div class="b-ico">i</div><div><b>真实数据模式</b> · ${esc(D.meta.real.shop || '')} · ${esc(D.meta.real.at || '')} · 商品 ${D.meta.real.products || 0} · 订单 ${D.meta.real.orders || 0}${D.meta.notes && D.meta.notes.length ? ' · ' + D.meta.notes.map(esc).join('；') : ''}<button class="btn sm" style="margin-left:8px" onclick="go('settings')">管理 / 同步</button></div></div>` : ''}
+      ${D.meta && D.meta.real && D.meta.real.enabled ? `<div class="banner blue" style="margin-bottom:10px"><div class="b-ico">i</div><div><b>真实数据模式</b> · ${esc(D.meta.real.shop || '')} · ${esc(D.meta.real.at || '')} · 商品 ${D.meta.real.products || 0} · 订单 ${D.meta.real.orders || 0} · 库存 ${esc(D.meta.real.stockAt || '—')}${D.meta.notes && D.meta.notes.length ? ' · ' + D.meta.notes.map(esc).join('；') : ''}<button class="btn sm" style="margin-left:8px" onclick="go('settings')">管理 / 同步</button></div></div>` : ''}
       ${state.ownerView ? `<div class="banner purple" style="margin-bottom:10px"><div class="b-ico">◉</div><div><b>老板视角 · 全部店铺汇总</b>：KPI 为 ${D.shops.filter(s => s.status === '已连接').length} 个已连接店铺合计；商品明细仅展示当前店铺「${esc(currentShop().name)}」。<button class="btn sm" style="margin-left:8px" onclick="go('settings')">管理店铺</button></div></div>` : ''}
-      <div class="banner red" style="margin-bottom:12px"><div class="b-ico">⚠</div><div><b>${counts.promo} 个商品的活动价低于保本价</b>，预计单件亏损最高 ₽15.5。保本价来自「商品成本档案」。<button class="btn sm" style="margin-left:8px" onclick="openWarningDetail('promo')">查看是哪些 SKU</button></div></div>
+      ${low10.length ? `<div class="banner red" style="margin-bottom:12px"><div class="b-ico">⚠</div><div><b>${low10.length} 个 SKU 库存低于 10 件</b>，每日自动同步当前库存；低于 10 件会在本页提醒。<button class="btn sm" style="margin-left:8px" onclick="go('inventory')">查看低库存</button></div></div>` : ''}
       <div class="grid g6">
         ${kpi('订单金额', rub(revenue), delta('+12.4%') + (sel ? ' 近 30 天' : ' 环比上周'), 'blue')}
         ${kpi('订单量', n(orders) + ' 件', delta('+8.1%') + (sel ? ' 近 30 天' : ' 环比上周'))}
         ${kpi('广告花费', rub(ad), '占订单金额 ' + pct(ad / Math.max(1, revenue) * 100))}
         ${kpi('自然订单占比', pct(organicShare), `${organic} / ${orders} 件`, 'green')}
         <div class="kpi red clickable" onclick="openWarningDetail('stock')"><div class="k">库存预警 <span class="kpi-arrow">→</span></div><div class="v">${counts.stock} SKU</div><div class="s">断货 / 低库存 / 滞销 · 点击看明细</div></div>
-        <div class="kpi red clickable" onclick="openWarningDetail('profit')"><div class="k">利润预警 <span class="kpi-arrow">→</span></div><div class="v">${counts.profit} SKU</div><div class="s">低于目标利润率 · 点击看明细</div></div>
+        <div class="kpi red clickable" onclick="go('inventory')"><div class="k">库存 &lt; 10 件 <span class="kpi-arrow">→</span></div><div class="v">${low10.length} SKU</div><div class="s">今日库存同步 · 点击查看</div></div>
       </div>
       <div class="grid g4" style="margin-top:12px">
-        <div class="kpi red clickable" onclick="openWarningDetail('promo')"><div class="k">促销风险 ${prdPin('dashboard', 1)}</div><div class="v">${counts.promo}</div><div class="s">低于保本价 · 点击看 SKU</div></div>
+        <div class="kpi red clickable" onclick="go('inventory')"><div class="k">库存 &lt; 10 件 ${prdPin('dashboard', 1)}</div><div class="v">${low10.length}</div><div class="s">每日同步 · 点击看库存</div></div>
         <div class="kpi clickable" onclick="openWarningDetail('stock')"><div class="k">库存预警</div><div class="v">${counts.stock}</div><div class="s">${P.filter(p => invDetail(p).key === 'stockout').length} 断货 · ${P.filter(p => invDetail(p).key === 'low').length} 低库存 · ${P.filter(p => invDetail(p).key === 'slow').length} 滞销</div></div>
-        <div class="kpi clickable" onclick="openWarningDetail('profit')"><div class="k">利润预警</div><div class="v">${counts.profit}</div><div class="s">低于目标利润率 15%</div></div>
+        <div class="kpi clickable" onclick="go('promo')"><div class="k">活动</div><div class="v">${D.activities.filter(a => a.status === '进行中').length}</div><div class="s">进行中活动 · 点击查看</div></div>
         <div class="kpi green clickable" onclick="go('data')"><div class="k">同步状态</div><div class="v" style="font-size:18px">正常</div><div class="s">5 个模块 · 2 分钟前</div></div>
       </div>
       <div class="grid" style="grid-template-columns:1.7fr .9fr;margin-top:14px">
@@ -372,12 +397,11 @@
         </div>
         <div class="card"><div class="card-head"><div><h3>今天先处理</h3><div class="sub">按影响金额排序 · 可下钻</div></div></div>
           <div class="card-body">
-            <div class="tl-item red clickable" onclick="openWarningDetail('promo')"><div class="t">促销 · 高</div><div class="b">狗冬季保暖鞋 M 活动价 ₽359，低于保本价 ₽399 <span class="up">看明细 →</span></div></div>
-            <div class="tl-item red clickable" onclick="openWarningDetail('promo')"><div class="t">促销 · 高</div><div class="b">圣诞猫窝活动价 ₽2,490，低于保本价 ₽2,680 <span class="up">看明细 →</span></div></div>
+            <div class="tl-item red clickable" onclick="go('inventory')"><div class="t">库存 · 高</div><div class="b">${low10.length} 个 SKU 库存低于 10 件 <span class="up">看库存 →</span></div></div>
             <div class="tl-item clickable" onclick="openWarningDetail('stock')"><div class="t">库存 · 中</div><div class="b">狗鞋 M / 猫窝 rFBS 库存为 0，FBP 仅剩 8 / 0 <span class="up">看仓库 →</span></div></div>
-            <div class="tl-item clickable" onclick="openWarningDetail('profit')"><div class="t">利润 · 中</div><div class="b">狗窝最优利润率 10.8%，低于目标 15% <span class="up">看成本 →</span></div></div>
+            <div class="tl-item clickable" onclick="go('promo')"><div class="t">活动 · 中</div><div class="b">${D.activities.filter(a => a.status === '进行中').length} 个活动进行中 <span class="up">看活动 →</span></div></div>
             <div class="divider"></div>
-            <button class="btn primary" style="width:100%" onclick="openWarningDetail('all')">查看全部预警明细</button>
+            <button class="btn primary" style="width:100%" onclick="openWarningDetail('stock')">查看库存明细</button>
           </div>
         </div>
       </div>
@@ -391,6 +415,11 @@
     return `${pageHead('商品', '统一管理 SKU 的利润、库存、活动与成本档案；成本不再依赖本地 Excel。',
       `<button class="btn sm" onclick="syncProducts()">从 Ozon 同步</button><button class="btn sm" onclick="openNewProduct()">＋ 新产品</button><button class="btn sm" onclick="exportProducts()">导出当前筛选</button><button class="btn sm primary" onclick="go('profit')">利润测算</button>`,
       `Ozon 辅助系统 / <b>商品</b>`)}
+      <div class="toolbar" style="margin-bottom:10px">
+        <span class="small muted">商品状态</span>
+        <div class="chips">${[['all', '全部'], ['onsale', '当前在销'], ['preparing', '准备销售']].map(([k, l]) => `<button class="chip ${state.saleFilter === k ? 'on' : ''}" onclick="setSaleFilter('${k}')">${l}</button>`).join('')}</div>
+        <span class="small muted">默认展示当前在销 · 共 ${list.length} 个</span>
+      </div>
       ${productCards(list)}
       ${state.ownerView ? `<div class="banner purple" style="margin-bottom:10px"><div class="b-ico">◉</div><div><b>老板视角：</b>商品明细仅展示当前店铺「${esc(currentShop().name)}」，不会把多店铺 SKU 混在一张表里。</div></div>` : ''}
       <div class="toolbar">
@@ -399,21 +428,21 @@
         <span class="spacer"></span><span class="small muted" id="prodCount">${list.length} 个 SKU</span>
       </div>
       <div class="card flush"><div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">售价</th><th class="num">最优利润率</th><th>最优物流</th><th>库存（rFBS / FBP / OGL）</th><th class="num">广告占比</th><th>活动</th><th>状态</th><th>成本</th></tr></thead><tbody id="prodRows">${list.map(productRow).join('') || `<tr><td colspan="9"><div class="empty">没有符合条件的商品。试试清空筛选，或新增一个产品并补录成本。</div></td></tr>`}</tbody></table></div></div>
-      <div class="banner blue" style="margin-top:12px"><div class="b-ico">i</div><div><b>成本档案：</b>采购成本（rFBS / FBP / OGL）、国内运费 + 货代、广告占比、提现费率、其他费率、退货损失率、目标利润率都在商品内维护；保本价由这些参数计算，促销守护与利润测算共用同一份档案。缺成本时显示「待补成本」，不按 0 计算。</div></div>`;
+      <div class="banner blue" style="margin-top:12px"><div class="b-ico">i</div><div><b>成本档案：</b>采购成本（rFBS / FBP / OGL）、国内运费 + 货代、广告占比、提现费率、其他费率、退货损失率在商品内维护；成本用于利润测算。活动最高限价由 Ozon 后台设置。缺成本时显示「待补成本」，不按 0 计算。</div></div>`;
   }
 
   function pageProduct360() {
-    const p = byId(state.product), st = invDetail(p), risk = p.promo && p.promo.risk;
+    const p = byId(state.product), st = invDetail(p);
     const bm = p.missingCost ? null : bestMargin(p), bmode = bestMode(p);
-    const trend = D.trend30.revenue.slice(-14).map(v => Math.round(p.revenue30 / 30 * v / D.trend30.revenue[D.trend30.revenue.length - 1]));
-    return `${pageHead(esc(p.name), `${esc(p.offer)} · SKU ${p.sku} · ${D.meta && D.meta.real && D.meta.real.enabled ? '真实数据' : '演示数据'}`, `<button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案 / 保本价</button><button class="btn sm" onclick="openWarehouse('${p.id}')">仓库明细</button><button class="btn sm" onclick="go('products')">返回列表</button><button class="btn sm primary" onclick="go('profit',{product:'${p.id}'})">利润测算</button>`, `Ozon 辅助系统 / 商品 / <b>商品 360</b>`)}
+    const trend = D.trend30.revenue.slice(-14).map(v => Math.round(p.revenue30 / 30 * v / (D.trend30.revenue[D.trend30.revenue.length - 1] || 1)));
+    return `${pageHead(esc(p.name), `${esc(p.offer)} · SKU ${p.sku} · ${D.meta && D.meta.real && D.meta.real.enabled ? '真实数据' : '演示数据'}`, `<button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案</button><button class="btn sm" onclick="openWarehouse('${p.id}')">仓库明细</button><button class="btn sm" onclick="go('products')">返回列表</button><button class="btn sm primary" onclick="go('profit',{product:'${p.id}'})">利润测算</button>`, `Ozon 辅助系统 / 商品 / <b>商品 360</b>`)}
       <div class="card" style="margin-bottom:12px"><div class="p360-head">${thumb(p).replace('class="thumb"', 'class="p360-thumb"')}
-        <div style="flex:1;min-width:0"><div class="flex between wrap"><div><h1 class="p360-title">${esc(p.name)}</h1><div class="p360-meta"><span>${esc(p.offer)}</span><span>SKU ${p.sku}</span><span class="pill ${st.tone}">${st.label}</span>${p.missingCost ? '<span class="pill warn">待补成本</span>' : ''}${risk ? '<span class="pill bad">活动价低于底价</span>' : ''}</div></div><div style="text-align:right"><div class="p360-price">${rub(p.price)}</div><div class="pmeta">${cny(p.priceCny)} · 建议零售价</div></div></div>
+        <div style="flex:1;min-width:0"><div class="flex between wrap"><div><h1 class="p360-title">${esc(p.name)}</h1><div class="p360-meta"><span>${esc(p.offer)}</span><span>SKU ${p.sku}</span><span class="pill ${st.tone}">${st.label}</span>${p.missingCost ? '<span class="pill warn">待补成本</span>' : ''}</div></div><div style="text-align:right"><div class="p360-price">${rub(p.price)}</div><div class="pmeta">${cny(p.priceCny)} · 建议零售价</div></div></div>
         <div class="grid g4" style="margin-top:14px">${kpi('总库存', n(stockTotal(p)) + ' 件', `rFBS ${p.stock.rfbs} · FBP ${p.stock.fbp} · OGL ${p.stock.ogl}`, '')}${kpi('近 30 天销量', n(p.sales30) + ' 件', rub(p.revenue30) + ' 销售额', '')}${kpi('广告占比', pct(p.adOrders30 / Math.max(1, p.sales30) * 100), `${p.adOrders30} 广告 / ${p.organicOrders30} 自然`, '')}${kpi('最优物流', p.missingCost ? '待补成本' : bmode, p.missingCost ? '成本档案未填写' : '利润率 ' + pct(bm), 'blue')}</div></div></div></div>
       <div class="p360-grid">
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>利润 ${prdPin('product360', 1)}</h3><span class="small muted">三物流方案 · 共用成本档案</span></div>
           ${p.missingCost ? `<div class="empty" style="padding:16px 0">成本档案未填写，利润率显示「待补成本」。</div><button class="btn sm primary" onclick="openCostArchive('${p.id}')">去补成本 →</button>` : ['rfbs', 'fbp', 'ogl'].map(m => `<div class="flex between" style="padding:6px 0;border-bottom:1px dashed var(--line)"><span class="small"><b>${m.toUpperCase()}</b> ${p.profit[m].zone}</span><span class="small"><b class="${p.best === m.toUpperCase() ? 'up' : ''}">${pct(p.profit[m].margin)}</b> · ${cny(p.profit[m].profit)}</span></div>`).join('')}
-          <button class="btn sm" style="margin-top:10px" onclick="openCostArchive('${p.id}')">成本档案 / 保本价 →</button></div>
+          <button class="btn sm" style="margin-top:10px" onclick="openCostArchive('${p.id}')">成本档案 →</button></div>
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>流量结构 ${prdPin('product360', 2)}</h3><span class="small muted">近 30 天</span></div>
           <div class="flex between"><div><div class="big" style="font-size:26px;font-weight:750">${p.sales30}</div><div class="small muted">总订单</div></div><div style="text-align:right"><div class="small">广告 <b>${p.adOrders30}</b> · 自然 <b>${p.organicOrders30}</b></div><div class="small muted">广告占比 ${pct(p.adOrders30 / Math.max(1, p.sales30) * 100)}</div></div></div>
           <div class="progress" style="height:10px;margin-top:12px"><i style="width:${p.adOrders30 / Math.max(1, p.sales30) * 100}%"></i></div>
@@ -426,8 +455,8 @@
           <div class="grid g3">${kpi('rFBS', n(p.stock.rfbs), '深圳仓', '', true)}${kpi('FBP', n(p.stock.fbp), '莫斯科 Partner', '', true)}${kpi('OGL', n(p.stock.ogl), '义乌 OGL 仓', '', true)}</div>
           <div class="small muted" style="margin-top:8px">可售 ${daysCoverText(p)} · ${st.label} · ${esc(st.reason)}</div>
           <button class="btn sm" style="margin-top:8px" onclick="openWarehouse('${p.id}')">仓库明细 →</button> <button class="btn sm" style="margin-top:8px" onclick="openStockRules()">判断标准</button></div>
-        <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>促销 ${prdPin('product360', 5)}</h3><span class="small muted">保本价来自成本档案</span></div>
-          ${p.promo ? `<div class="flex between"><div><div class="small"><b>${esc(p.promo.name)}</b></div><div class="small muted">活动价 ${rub(p.promo.actionPrice)} · 保本价 ${rub(p.promo.floor)}</div></div><span class="pill ${p.promo.risk ? 'bad' : 'ok'}">${p.promo.risk ? '亏损风险' : '价格安全'}</span></div><div class="small ${p.promo.risk ? 'down' : 'up'}" style="margin-top:8px">${p.promo.risk ? `单件亏损约 ${rub(p.promo.loss)}` : '活动价高于底价'}</div>` : `<div class="empty" style="padding:12px 0">当前没有参加活动</div>`}
+        <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>促销 ${prdPin('product360', 5)}</h3><span class="small muted">最高限价由 Ozon 后台设置</span></div>
+          ${p.promo ? `<div class="flex between"><div><div class="small"><b>${esc(p.promo.name)}</b></div><div class="small muted">活动价 ${rub(p.promo.actionPrice)}${p.promo.maxActionPrice ? ' · Ozon 最高限价 ' + rub(p.promo.maxActionPrice) : ''}</div></div><span class="pill info">进行中</span></div><div class="small muted" style="margin-top:8px">本页只读展示活动，最高限价以 Ozon 后台为准。</div>` : `<div class="empty" style="padding:12px 0">当前没有参加活动</div>`}
           <button class="btn sm" style="margin-top:8px" onclick="openCostArchive('${p.id}')">看成本档案 →</button></div>
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>近 14 天销售额</h3><span class="small muted">悬停看每日数值</span></div>${lineChart(D.trend30.labels.slice(-14), [{ name: '销售额', color: 'var(--blue)', values: trend, fmt: 'rub' }], { height: 170 })}</div>
       </div>`;
@@ -478,7 +507,7 @@
     const other = Number(cs.other != null ? cs.other : 3.83) || 3.83;
     const ret = Number(cs.ret != null ? cs.ret : 3.7) || 3.7;
     const target = Number(cs.targetMargin != null ? cs.targetMargin : 20) || 20;
-    return `${pageHead('定价计算器', '按成本、物流、佣金、广告、提现/退货与目标利润率，反推建议售价与保本价；参考 Menglar 定价计算器。',
+    return `${pageHead('定价计算器', '按成本、物流、佣金、广告、提现/退货与目标利润率，反推建议售价与成本价；参考 Menglar 定价计算器。',
       `<a class="btn sm" href="https://ozon.menglar.com/tools/" target="_blank" rel="noopener">参考 Menglar 定价计算器</a><button class="btn sm primary" onclick="usePricing()">用建议售价</button>`, `Ozon 辅助系统 / <b>定价计算器</b>`)}
       <div class="toolbar"><span class="small muted">商品</span><select onchange="setPricingProduct(this.value)" style="min-width:320px">${P.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="spacer"></span><span class="pill info">公式：售价 = 固定成本 ÷（1 − 变动费率 − 目标利润率）</span></div>
       <div class="grid" style="grid-template-columns:1.05fr .95fr">
@@ -496,7 +525,7 @@
           <div class="small muted" style="margin-top:8px">固定成本 = 采购 + 国内运费 + 国外运费；变动费率 = 佣金 + 广告 + 提现 + 其他 + 退货。</div>
         </div>
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>测算结果</h3><span class="pill blue">rFBS 基准</span></div>
-          <div class="grid g2">${kpi('保本价', '<span id="prBe">—</span>', '低于此价即亏损', 'red', true)}${kpi('建议售价', '<span id="prPrice">—</span>', '目标利润率下', 'blue', true)}</div>
+          <div class="grid g2">${kpi('成本价', '<span id="prBe">—</span>', '固定成本 + 变动费率', 'blue', true)}${kpi('建议售价', '<span id="prPrice">—</span>', '目标利润率下', 'blue', true)}</div>
           <div class="grid g2" style="margin-top:10px">${kpi('单件利润', '<span id="prProfit">—</span>', '人民币', 'green', true)}${kpi('目标利润率', '<span id="prMargin">—</span>', '', '', true)}</div>
           <div class="divider"></div>
           <div class="flex between small"><span class="muted">售价折人民币</span><b id="prCostCny">—</b></div>
@@ -506,7 +535,7 @@
           <button class="btn primary" style="width:100%;margin-top:10px" onclick="usePricing()">把建议售价带入商品 360</button>
         </div>
       </div>
-      <div class="banner blue" style="margin-top:12px"><div class="b-ico">i</div><div><b>参考口径：</b>保本价 =（采购 + 国内运费 + 国外运费）÷（1 − 佣金率 − 广告占比 − 提现率 − 其他费率 − 退货率）× 汇率；建议售价再把目标利润率放进分母。实际佣金/运费以店铺与类目为准。</div></div>`;
+      <div class="banner blue" style="margin-top:12px"><div class="b-ico">i</div><div><b>参考口径：</b>成本价 =（采购 + 国内运费 + 国外运费）÷（1 − 佣金率 − 广告占比 − 提现率 − 其他费率 − 退货率）× 汇率；建议售价再把目标利润率放进分母。实际佣金/运费以店铺与类目为准。</div></div>`;
   }
 
   function recalcPricing() {
@@ -540,7 +569,7 @@
     set('prMargin', pct(target));
     set('prCostCny', cny(priceCny));
     const n = $('#prNote');
-    if (n) n.textContent = '按当前参数，rFBS 建议售价 ' + rub(priceCny * fx) + '；若活动价低于保本价 ' + rub(beCny * fx) + ' 就会亏损。';
+    if (n) n.textContent = '按当前参数，rFBS 成本价 ' + rub(beCny * fx) + '，建议售价 ' + rub(priceCny * fx) + '。';
   }
 
   window.__ozApplyCost = applyCostSettings;
@@ -561,16 +590,15 @@
     const price = state.simPrice, fx = state.fx, adPct = state.adPct;
     const plans = { rfbs: computePlan(p, 'rfbs', price, adPct, fx), fbp: computePlan(p, 'fbp', price, adPct, fx), ogl: computePlan(p, 'ogl', price, adPct, fx) };
     const best = Object.keys(plans).sort((a, b) => plans[b].margin - plans[a].margin)[0];
-    const floor = p.promo ? p.promo.floor : null;
-    return `${pageHead('利润测算', '同一 SKU 三物流方案并列。改参数、模拟活动价，实时看利润与保本价；保本价来自商品成本档案。',
+    return `${pageHead('利润测算', '同一 SKU 三物流方案并列。改参数、模拟活动价，实时看三方案利润与利润率。',
       `<button class="btn sm" onclick="resetProfit()">重置参数</button><button class="btn sm" onclick="exportProfit()">导出测算</button>`, `Ozon 辅助系统 / <b>利润测算</b>`)}
       ${p.missingCost ? `<div class="banner orange" style="margin-bottom:10px"><div class="b-ico">!</div><div><b>这个商品还没有成本档案</b>，下面的测算不含采购 / 国内运费，利润率会虚高。请先补录成本。<button class="btn sm" style="margin-left:8px" onclick="openCostArchive('${p.id}')">去补成本</button></div></div>` : ''}
-      <div class="toolbar"><span class="small muted">商品</span><select onchange="setProfitProduct(this.value)" style="min-width:300px">${P.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.missingCost ? '（待补成本）' : ''}</option>`).join('')}</select><button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案 / 保本价</button><span class="spacer"></span><span class="pill info">最优：${best.toUpperCase()} · ${pct(plans[best].margin)}</span></div>
+      <div class="toolbar"><span class="small muted">商品</span><select onchange="setProfitProduct(this.value)" style="min-width:300px">${P.map(x => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}${x.missingCost ? '（待补成本）' : ''}</option>`).join('')}</select><button class="btn sm" onclick="openCostArchive('${p.id}')">成本档案</button><span class="spacer"></span><span class="pill info">最优：${best.toUpperCase()} · ${pct(plans[best].margin)}</span></div>
       <div class="grid g3">
         ${['rfbs', 'fbp', 'ogl'].map(m => `<div class="plan ${m === best ? 'best' : ''}" id="plan-${m}"><span class="tag-best" id="best-${m}" style="display:${m === best ? 'inline-block' : 'none'}">推荐</span><h3>${m.toUpperCase()}</h3><div class="zone">${plans[m].zone} · 计费重 ${p.profit[m].bill || '—'} kg</div><div class="big" id="plan-${m}-profit">${cny(plans[m].profit)}</div><div class="margin ${plans[m].margin < 10 ? 'down' : 'up'}" id="plan-${m}-margin">${pct(plans[m].margin)} 利润率</div><div class="rows"><div class="r"><span>总成本</span><b id="plan-${m}-total">${cny(plans[m].total)}</b></div><div class="r"><span>国外运费</span><b>${cny(plans[m].freight)}</b></div><div class="r"><span>佣金</span><b id="plan-${m}-comm">${cny(plans[m].comm)}</b></div><div class="r"><span>广告费</span><b id="plan-${m}-ad">${cny(plans[m].ad)}</b></div></div></div>`).join('')}
       </div>
       <div class="grid" style="grid-template-columns:1.55fr .8fr;margin-top:12px">
-        <div class="card"><div class="card-head"><div><h3>费用明细 ${prdPin('profit', 2)}</h3><div class="sub">按当前模拟售价 ${rub(price)} · 汇率 ${fx}</div></div><span class="pill ${price < (floor || 0) ? 'bad' : 'ok'}">${floor ? (price < floor ? `低于保本价 ${rub(floor - price)}` : '高于保本价') : '无活动价'}</span></div>
+        <div class="card"><div class="card-head"><div><h3>费用明细 ${prdPin('profit', 2)}</h3><div class="sub">按当前模拟售价 ${rub(price)} · 汇率 ${fx}</div></div><span class="pill info">三方案对比</span></div>
           <div class="card-body"><div class="table-wrap"><table><thead><tr><th>项目</th><th class="num">rFBS</th><th class="num">FBP</th><th class="num">OGL</th></tr></thead><tbody>
             <tr><td>售价（折人民币）</td>${['rfbs','fbp','ogl'].map(m => `<td class="num" id="fee-${m}-price">${cny(plans[m].priceCny)}</td>`).join('')}</tr>
             <tr><td>采购成本</td>${['rfbs','fbp','ogl'].map(m => `<td class="num">${p.missingCost ? '<span class="warn">待补</span>' : cny(plans[m].cost)}</td>`).join('')}</tr>
@@ -588,10 +616,9 @@
           <div class="param"><label>模拟售价（₽）</label><input id="simPrice" type="number" value="${price}" oninput="recalcProfit()"></div>
           <div class="param"><label>广告占比（%）</label><input id="adPct" type="number" value="${adPct}" oninput="recalcProfit()"></div>
           <div class="param"><label>汇率（1 ¥ = ₽）</label><input id="fx" type="number" step="0.01" value="${fx}" oninput="recalcProfit()"></div>
-          <div class="param"><label>目标利润率（%）</label><input id="targetMargin" type="number" value="${p.costSettings ? p.costSettings.targetMargin : 15}" oninput="recalcProfit()"></div>
-          <div class="small muted" style="margin-top:8px" id="profitNote">按 ${rub(price)} 模拟，低于保本价会标红。</div>
+          <div class="small muted" style="margin-top:8px" id="profitNote">按当前模拟售价计算三方案利润。</div>
           <div class="divider"></div>
-          <button class="btn" style="width:100%;margin-bottom:6px" onclick="openCostArchive('${p.id}')">编辑成本档案 / 保本价</button>
+          <button class="btn" style="width:100%;margin-bottom:6px" onclick="openCostArchive('${p.id}')">编辑成本档案</button>
           <button class="btn primary" style="width:100%" onclick="toast('已保存本次测算参数（原型模拟）')">保存为方案</button>
           <button class="btn" style="width:100%;margin-top:6px" onclick="go('products')">回到商品列表</button>
         </div>
@@ -615,8 +642,7 @@
       const tag = $('#best-' + m); if (tag) tag.style.display = m === best ? 'inline-block' : 'none';
       const marginEl = $('#plan-' + m + '-margin'); if (marginEl) { marginEl.classList.toggle('down', pl.margin < 10); marginEl.classList.toggle('up', pl.margin >= 10); }
     });
-    const floor = p.promo ? p.promo.floor : null;
-    const note = $('#profitNote'); if (note) note.textContent = floor ? (price < floor ? `模拟价低于保本价 ${rub(floor - price)}，每单约亏 ${cny(plans[best].profit)}。` : `高于保本价 ${rub(price - floor)}。`) : '当前商品没有活动价，按普通售价模拟。';
+    const note = $('#profitNote'); if (note) note.textContent = '按当前模拟售价计算三方案利润。';
   }
 
   function keywordsFor(p) {
@@ -760,8 +786,10 @@
     const low = P.filter(p => invDetail(p).key === 'low').length;
     const out = P.filter(p => invDetail(p).key === 'stockout').length;
     const slow = P.filter(p => invDetail(p).key === 'slow').length;
-    return `${pageHead('库存中心', '按 SKU 查 rFBS / FBP / OGL 库存，并下钻到每个仓库；断货、低库存、滞销提前发现。',
-      `<button class="btn sm" onclick="openStockRules()">判断标准</button><button class="btn sm" onclick="exportInventory()">导出库存</button><button class="btn sm primary" onclick="openReplenish('p1')">补货建议</button>`, `Ozon 辅助系统 / <b>库存中心</b>`)}
+    const low10 = P.filter(p => stockTotal(p) < 10).length;
+    return `${pageHead('库存中心', '按 SKU 查 rFBS / FBP / FBO 库存，并下钻到每个仓库；每日拉取，低于 10 件在主页提醒。',
+      `<button class="btn sm" onclick="realRefreshStock && realRefreshStock()">刷新库存</button><button class="btn sm" onclick="openStockRules()">判断标准</button><button class="btn sm" onclick="exportInventory()">导出库存</button><button class="btn sm primary" onclick="openReplenish('p1')">补货建议</button>`, `Ozon 辅助系统 / <b>库存中心</b>`)}
+      ${D.meta && D.meta.real && D.meta.real.enabled ? `<div class="banner blue"><div class="b-ico">i</div><div>每日首次打开自动拉取当前库存；最近库存同步：<b>${esc(D.meta.real.stockAt || '—')}</b> · 低于 10 件：<b>${low10}</b> 个 SKU <button class="btn sm" style="margin-left:8px" onclick="realRefreshStock && realRefreshStock()">立即刷新</button></div></div>` : ''}
       <div class="grid g6">
         ${kpi('rFBS 可用', n(sum('rfbs')), '深圳仓 · 跨境', 'blue')}
         ${kpi('FBP 可用', n(sum('fbp')), '莫斯科 Partner 仓', 'green')}
@@ -777,32 +805,20 @@
   }
 
   function pagePromo() {
-    const risky = P.filter(p => p.promo && p.promo.risk);
-    const list = state.promoOnlyRisk ? risky : P.filter(p => p.promo);
-    return `${pageHead('促销守护', '平台自动拉活动时，先知道「哪个商品、什么价、亏多少」；V1 只读 + 告警，V2 再开放写操作。',
-      `<button class="btn sm" onclick="openPrd('promo',1)">口径</button><button class="btn sm" onclick="go('products')">商品成本档案</button><button class="btn sm" onclick="openPromoFormula()">保本价公式</button><button class="btn sm primary" onclick="syncNow()">刷新活动</button>`, `Ozon 辅助系统 / <b>促销守护</b>`)}
-      <div class="banner red"><div class="b-ico">⚠</div><div><b>${risky.length} 个商品的活动价低于保本价</b>，预计单件亏损最高 ₽15.5。保本价来自「商品成本档案」，改成本 / 目标利润率后本页即时重算。平台仍可能强制活动，本页做的是「发现 + 底价校验 + 处理」，不承诺完全阻止。<button class="btn sm" style="margin-left:8px" onclick="go('products')">去设置保本价</button></div></div>
-      <div class="grid g4" style="margin-top:12px">
-        ${kpi('进行中活动', '4', '平台大促 2 · 类目 2', 'blue')}
-        ${kpi('我的商品', '18', '参与活动 SKU')}
-        ${kpi('风险商品', n(risky.length), '低于保本价', 'red')}
-        ${kpi('预计亏损', rub(risky.reduce((a, p) => a + p.promo.loss, 0)), '按单件亏损估算', 'red')}
+    const acts = D.activities || [];
+    const active = acts.filter(a => a.status === '进行中').length;
+    const mine = acts.reduce((a, x) => a + Number(x.mine || 0), 0);
+    return `${pageHead('促销活动', '查看 Ozon 活动与参与商品；活动最高限价由 Ozon 后台设置，本页只读，最高限价以 Ozon 后台为准。',
+      `<button class="btn sm" onclick="openPrd('promo',1)">口径</button><button class="btn sm primary" onclick="syncNow()">刷新活动</button>`, `Ozon 辅助系统 / <b>促销活动</b>`)}
+      <div class="grid g4">
+        ${kpi('活动总数', n(acts.length), '平台 / 类目活动', 'blue')}
+        ${kpi('进行中', n(active), '当前可参与', 'green')}
+        ${kpi('参与商品', n(mine), '活动内商品数')}
+        ${kpi('待开始', n(acts.filter(a => a.status !== '进行中').length), '未开始活动')}
       </div>
       <div class="section-title"><h2>活动 ${prdPin('promo', 2)}</h2><span class="cap">进行中 / 未开始 · 点击看活动内商品</span></div>
-      <div class="grid g3">${D.activities.map(a => `<div class="promo-card ${a.risk ? 'risk' : ''}" onclick="openActivity('${a.id}')" style="cursor:pointer"><div class="flex between"><div class="flex"><span class="pill ${a.status === '进行中' ? 'ok' : 'gray'}">${a.status}</span><span class="small muted">${a.type}</span></div><span class="small ${a.risk ? 'down' : 'muted'}">${a.risk ? a.risk + ' 个风险' : '安全'}</span></div><h4 style="margin-top:8px">${esc(a.name)}</h4><div class="promo-meta"><span>${a.start} ~ ${a.end}</span><span>折扣 ${a.discount}%</span><span>我的 ${a.mine} 个</span></div><div class="progress"><i style="width:${Math.min(100, a.mine / 6 * 100)}%;background:${a.risk ? 'var(--red)' : 'var(--blue)'}"></i></div><div class="small muted">${esc(a.note)}</div></div>`).join('')}</div>
-      <div class="section-title"><h2>底价守护 ${prdPin('promo', 3)}</h2><div class="flex"><button class="chip ${state.promoOnlyRisk ? 'on' : ''}" onclick="togglePromoRisk()">只看风险</button><span class="cap">保本价来自利润测算</span></div></div>
-      <div class="card flush"><div class="table-wrap"><table><thead><tr><th>商品</th><th>活动</th><th class="num">活动价</th><th class="num">保本价</th><th class="num">差额</th><th class="num">单件亏损</th><th>风险</th><th></th></tr></thead><tbody>
-        ${list.map(p => { const pr = p.promo; if (!pr) return ''; const gap = pr.actionPrice - pr.floor; return `<tr><td><div class="flex">${thumb(p)}<div><div class="pname">${esc(p.name)}</div><div class="pmeta">${esc(p.offer)}</div></div></div></td><td class="small">${esc(pr.name)}<div class="pmeta">${pr.date}</div></td><td class="num">${rub(pr.actionPrice)}</td><td class="num">${rub(pr.floor)}</td><td class="num ${gap < 0 ? 'down' : 'up'}">${gap < 0 ? '-' : '+'}${rub(Math.abs(gap))}</td><td class="num ${gap < 0 ? 'down' : ''}">${pr.loss ? rub(pr.loss) : '—'}</td><td><span class="pill ${pr.risk ? 'bad' : 'ok'}">${pr.risk ? '高' : '安全'}</span></td><td><button class="btn sm ${pr.risk ? 'danger' : ''}" onclick="exitPromo('${p.id}')">${pr.risk ? '退出活动' : '查看'}</button></td></tr>`; }).join('')}
-      </tbody></table></div></div>
-      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:14px">
-        <div class="card"><div class="card-head"><h3>变动日志 ${prdPin('promo', 4)}</h3><span class="small muted">近 7 天</span></div><div class="card-body"><div class="timeline">
-          <div class="tl-item red"><div class="t">今天 09:12</div><div class="b">狗冬季保暖鞋 M 被加入「冬季宠物服饰大促」，活动价 ₽359</div></div>
-          <div class="tl-item red"><div class="t">昨天 18:40</div><div class="b">圣诞猫窝被加入「新年家居节」，活动价 ₽2,490</div></div>
-          <div class="tl-item"><div class="t">11-18 10:05</div><div class="b">狗窝 90×45 加入「宠物暖冬」，活动价 ₽899</div></div>
-          <div class="tl-item"><div class="t">11-17 16:22</div><div class="b">宠物自动饮水器活动价调整为 ₽419（高于底价）</div></div>
-        </div></div></div>
-        <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>处理建议</h3><span class="small muted">V1 只读</span></div><div class="small" style="line-height:1.8">1. 先处理单件亏损最大的圣诞猫窝（₽15.5/单）。<br>2. 狗鞋 M 的 rFBS 已断货，退出活动可同时止损。<br>3. 狗窝利润率仅 6.6%，建议活动结束后调价或换 FBP。<br>4. 退出活动 / 改最低价将在 V2 开放，需二次确认并留痕。</div><button class="btn primary" style="width:100%;margin-top:10px" onclick="openPrd('promo',5)">看 V2 操作设计</button></div>
-      </div>`;
+      <div class="grid g3">${acts.map(a => `<div class="promo-card" onclick="openActivity('${a.id}')" style="cursor:pointer"><div class="flex between"><div class="flex"><span class="pill ${a.status === '进行中' ? 'ok' : 'gray'}">${a.status}</span><span class="small muted">${a.type}</span></div><span class="small muted">我的 ${a.mine} 个</span></div><h4 style="margin-top:8px">${esc(a.name)}</h4><div class="promo-meta"><span>${a.start} ~ ${a.end}</span><span>${a.discount ? '折扣 ' + a.discount + '%' : '按后台设置'}</span></div><div class="progress"><i style="width:${Math.min(100, a.mine / 6 * 100)}%;background:var(--blue)"></i></div><div class="small muted">${esc(a.note || '平台活动')}</div></div>`).join('') || '<div class="empty">当前没有活动</div>'}</div>
+      <div class="banner blue" style="margin-top:12px"><div class="b-ico">i</div><div>活动最高限价由 Ozon 后台设置；本页只展示活动与参与商品，不做价格风险判断。退出活动或改价请直接到 Ozon 后台操作。</div></div>`;
   }
 
   function pageData() {
@@ -878,7 +894,7 @@
         }).join('')}
       </div>
       <div class="grid g2" style="margin-top:14px">
-        <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>告警</h3><span class="small muted">站内 + 可选外部</span></div>${[['促销低于保本价', true], ['库存断货/低库存', true], ['利润低于目标', true], ['同步失败', true], ['每日经营摘要', false]].map(([l, on]) => `<div class="flex between" style="padding:8px 0;border-bottom:1px dashed var(--line)"><span class="small">${l}</span><span class="pill ${on ? 'ok' : 'gray'}">${on ? '开启' : '关闭'}</span></div>`).join('')}<div class="param" style="margin-top:8px"><label>外部渠道</label><select style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option>仅站内</option><option>企业微信</option><option>邮件</option></select></div></div>
+        <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>告警</h3><span class="small muted">站内 + 可选外部</span></div>${[['库存低于 10 件', true], ['每日库存自动同步', true], ['同步失败', true], ['每日经营摘要', false]].map(([l, on]) => `<div class="flex between" style="padding:8px 0;border-bottom:1px dashed var(--line)"><span class="small">${l}</span><span class="pill ${on ? 'ok' : 'gray'}">${on ? '开启' : '关闭'}</span></div>`).join('')}<div class="param" style="margin-top:8px"><label>外部渠道</label><select style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option>仅站内</option><option>企业微信</option><option>邮件</option></select></div></div>
         <div class="card pad"><div class="card-head" style="padding:0 0 8px"><h3>口径与主题</h3></div><div class="param"><label>日期口径</label><select style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option selected>莫斯科 T-1</option><option>中国 T-1</option><option>加权估算</option></select></div><div class="param"><label>主题</label><select onchange="setTheme(this.value)" style="border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--card)"><option value="light" ${state.theme === 'light' ? 'selected' : ''}>浅色</option><option value="dark" ${state.theme === 'dark' ? 'selected' : ''}>深色</option></select></div><div class="small muted" style="margin-top:8px">口径切换会影响全站日期和广告归属，切换前会提示。凭证只存本地，日志脱敏。</div></div>
       </div>
       <div class="card pad" style="margin-top:12px" id="realDataCard">
@@ -944,6 +960,12 @@
   }
   window.go = go;
   window.__ozRender = render;
+  window.goBack = () => {
+    const parent = PAGE_PARENT[state.page];
+    if (parent) { go(parent); return; }
+    if (window.history && window.history.length > 1) { window.history.back(); return; }
+    go('dashboard');
+  };
   window.openProduct = id => go('product360', { product: id });
   window.openProductByOffer = offer => { const p = byOffer(offer); if (p) go('product360', { product: p.id }); };
   window.setShop = v => {
@@ -956,6 +978,7 @@
   window.setSearchProduct = id => { state.searchProduct = id; render(); };
   window.setTrafficProduct = id => { state.trafficProduct = id; render(); };
   window.setProdFilter = f => { state.prodFilter = f; render(); };
+  window.setSaleFilter = f => { state.saleFilter = f; state.prodFilter = 'all'; render(); };
   window.onProdSearch = v => { state.prodQuery = v; const list = filteredProducts(); const tb = $('#prodRows'); if (tb) tb.innerHTML = list.map(productRow).join('') || `<tr><td colspan="9"><div class="empty">没有符合条件的商品。试试清空筛选，或新增一个产品并补录成本。</div></td></tr>`; const c = $('#prodCount'); if (c) c.textContent = list.length + ' 个 SKU'; };
   window.topSearchKey = e => { if (e.key === 'Enter') { state.prodQuery = e.target.value; go('products'); } };
   window.toggleTheme = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('ozon-proto-theme', state.theme); render(); };
@@ -983,14 +1006,6 @@
           if (d.key === 'healthy') return;
           rows.push({ p, name: p.name, sku: p.sku, offer: p.offer, shop: shopName('shop1'), type: d.label, reason: d.reason, value: `rFBS ${p.stock.rfbs} · FBP ${p.stock.fbp} · OGL ${p.stock.ogl} · 总 ${stockTotal(p)}` });
         });
-      } else if (kind === 'profit') {
-        P.filter(profitWarning).forEach(p => {
-          rows.push({ p, name: p.name, sku: p.sku, offer: p.offer, shop: shopName('shop1'), type: '利润预警', reason: `最优利润率 ${pct(bestMargin(p))} < 目标 ${targetMarginOf(p)}%`, value: `${bestMode(p)} 利润率 ${pct(bestMargin(p))} · 单件利润 ${cny(bestMode(p) === 'FBP' ? p.profit.fbp.profit : bestMode(p) === 'OGL' ? p.profit.ogl.profit : p.profit.rfbs.profit)}` });
-        });
-      } else if (kind === 'promo') {
-        P.filter(p => p.promo && p.promo.risk).forEach(p => {
-          rows.push({ p, name: p.name, sku: p.sku, offer: p.offer, shop: shopName('shop1'), type: '促销风险', reason: `活动价低于成本档案保本价 ${rub(p.promo.floor - p.promo.actionPrice)}`, value: `活动价 ${rub(p.promo.actionPrice)} / 保本价 ${rub(p.promo.floor)}` });
-        });
       }
     }
     if (state.shopId === 'shop2' && !state.ownerView) return cross.slice();
@@ -1005,21 +1020,11 @@
 
   window.openWarningDetail = kind => {
     const all = kind === 'all';
-    const kinds = all ? ['stock', 'profit', 'promo'] : [kind];
-    const meta = { stock: ['库存预警', '断货 / 低库存 / 滞销'], profit: ['利润预警', '最优利润率低于目标利润率'], promo: ['促销风险', '活动价低于成本档案保本价'] };
+    const kinds = all ? ['stock'] : [kind];
+    const meta = { stock: ['库存预警', '断货 / 低库存 / 滞销'] };
     const body = kinds.map(k => `<div class="prd-sec" style="margin-bottom:14px"><h4>${meta[k][0]} · ${meta[k][1]}</h4>${warningRowsHTML(k)}</div>`).join('');
-    modal(all ? '全部预警明细' : `${meta[kind][0]} · SKU 明细`, `<div class="banner blue" style="margin-bottom:10px"><div class="b-ico">i</div><div>所有预警均可解释到具体 SKU 与判定原因；库存预警按 rFBS / FBP / OGL 展示，利润预警按最优物流利润率，促销风险按最新成本档案保本价。</div></div>${body}`, `<button class="btn" onclick="closeModal()">关闭</button>`, 'wide');
+    modal(all ? '全部预警明细' : `${meta[kind][0]} · SKU 明细`, `<div class="banner blue" style="margin-bottom:10px"><div class="b-ico">i</div><div>库存预警可解释到具体 SKU 与判定原因；按 rFBS / FBP / OGL / FBS / FBO 展示。</div></div>${body}`, `<button class="btn" onclick="closeModal()">关闭</button>`, 'wide');
   };
-
-  function calcFloor(p, cs, mode) {
-    const base = p.profit[modeKey(mode)] || p.profit.rfbs;
-    const priceCny = p.priceCny || 1;
-    const commPct = base.comm / priceCny * 100;
-    const cost = modeKey(mode) === 'fbp' ? Number(cs.costF) : modeKey(mode) === 'ogl' ? Number(cs.costO) : Number(cs.costR);
-    const rates = commPct + Number(cs.adPct || 0) + Number(cs.withdraw || 0) + Number(cs.other || 0) + Number(cs.ret || 0) + Number(cs.targetMargin || 0);
-    if (rates >= 95) return null;
-    return Math.round((cost + Number(cs.domestic || 0) + (base.freight || 0)) / (1 - rates / 100) * state.fx);
-  }
 
   function applyCostSettings(p, cs) {
     const priceCny = p.priceCny || 1;
@@ -1041,12 +1046,11 @@
     p.costSettings = { costR: Number(cs.costR), costF: Number(cs.costF), costO: Number(cs.costO), domestic: Number(cs.domestic), adPct: Number(cs.adPct), withdraw: Number(cs.withdraw), other: Number(cs.other), ret: Number(cs.ret), targetMargin: Number(cs.targetMargin) };
     p.missingCost = false;
     p.best = bestMode(p);
-    const autoFloor = calcFloor(p, p.costSettings, p.best);
-    p.floor = autoFloor;
+    p.floor = null;
     if (p.promo) {
-      p.promo.floor = autoFloor;
-      p.promo.risk = p.promo.actionPrice < autoFloor;
-      p.promo.loss = Math.max(0, autoFloor - p.promo.actionPrice);
+      p.promo.floor = null;
+      p.promo.risk = false;
+      p.promo.loss = 0;
     }
   }
 
@@ -1055,53 +1059,34 @@
     return { costR: v('cs-costR'), costF: v('cs-costF'), costO: v('cs-costO'), domestic: v('cs-domestic'), adPct: v('cs-adPct'), withdraw: v('cs-withdraw'), other: v('cs-other'), ret: v('cs-ret'), targetMargin: v('cs-targetMargin') };
   }
 
-  window.previewCostFloor = id => {
-    const p = byId(id), cs = readCostForm();
-    const mode = p.missingCost ? 'rfbs' : modeKey(p.best);
-    const floor = calcFloor(p, cs, mode);
-    const el = $('#costPreview');
-    if (el) el.innerHTML = `<b>按当前输入计算：</b>保本价约 <b class="up">${floor == null ? '—' : rub(floor)}</b>（${mode.toUpperCase()}，含目标利润率 ${Number(cs.targetMargin || 0)}%）。保存后会同步到促销守护与利润测算。`;
-  };
-
   window.openCostArchive = id => {
     const p = byId(id); if (!p) return;
     const cs = Object.assign({ costR: 0, costF: 0, costO: 0, domestic: 0, adPct: 10, withdraw: 1.2, other: 3.83, ret: 3.7, targetMargin: 15 }, p.costSettings || {});
-    const mode = p.missingCost ? 'rfbs' : modeKey(p.best);
-    const floor = calcFloor(p, cs, mode);
-    modal(`成本档案 / 保本价 · ${esc(p.name)}`, `
-      <div class="banner blue"><div class="b-ico">i</div><div>这里的采购成本、国内运费、广告占比、提现 / 其他 / 退货费率、目标利润率保存后，商品 360、利润测算、促销守护共用同一份数据；<b>不再依赖本地 Excel</b>。缺成本时显示「待补成本」，不按 0 计算。</div></div>
+    modal(`成本档案 · ${esc(p.name)}`, `
+      <div class="banner blue"><div class="b-ico">i</div><div>这里的采购成本、国内运费、广告占比、提现 / 其他 / 退货费率保存后，商品 360 和利润测算共用同一份数据；<b>不再依赖本地 Excel</b>。缺成本时显示「待补成本」，不按 0 计算。</div></div>
       <div class="form-grid" style="margin-top:12px">
-        <label>采购成本 rFBS（¥）<input id="cs-costR" type="number" step="0.01" value="${cs.costR}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>采购成本 FBP（¥）<input id="cs-costF" type="number" step="0.01" value="${cs.costF}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>采购成本 OGL（¥）<input id="cs-costO" type="number" step="0.01" value="${cs.costO}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>国内运费 + 货代（¥）<input id="cs-domestic" type="number" step="0.01" value="${cs.domestic}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>广告占比（%）<input id="cs-adPct" type="number" step="0.1" value="${cs.adPct}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>提现费率（%）<input id="cs-withdraw" type="number" step="0.01" value="${cs.withdraw}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>其他费率（%）<input id="cs-other" type="number" step="0.01" value="${cs.other}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>退货损失率（%）<input id="cs-ret" type="number" step="0.01" value="${cs.ret}" oninput="previewCostFloor('${p.id}')"></label>
-        <label>目标利润率（%）<input id="cs-targetMargin" type="number" step="0.1" value="${cs.targetMargin}" oninput="previewCostFloor('${p.id}')"></label>
+        <label>采购成本 rFBS（¥）<input id="cs-costR" type="number" step="0.01" value="${cs.costR}"></label>
+        <label>采购成本 FBP（¥）<input id="cs-costF" type="number" step="0.01" value="${cs.costF}"></label>
+        <label>采购成本 OGL（¥）<input id="cs-costO" type="number" step="0.01" value="${cs.costO}"></label>
+        <label>国内运费 + 货代（¥）<input id="cs-domestic" type="number" step="0.01" value="${cs.domestic}"></label>
+        <label>广告占比（%）<input id="cs-adPct" type="number" step="0.1" value="${cs.adPct}"></label>
+        <label>提现费率（%）<input id="cs-withdraw" type="number" step="0.01" value="${cs.withdraw}"></label>
+        <label>其他费率（%）<input id="cs-other" type="number" step="0.01" value="${cs.other}"></label>
+        <label>退货损失率（%）<input id="cs-ret" type="number" step="0.01" value="${cs.ret}"></label>
         <label>重量（kg）<input id="cs-weight" type="number" step="0.01" value="${p.weight || ''}" placeholder="选填"></label>
         <label>尺寸（cm）<input id="cs-dims" value="${esc(p.dims || '')}" placeholder="如 30×20×10"></label>
-        <label>手动覆盖保本价（₽，留空=自动）<input id="cs-floor" type="number" value="${p.promo ? p.promo.floor : (p.floor || '')}" placeholder="自动计算"></label>
       </div>
-      <div class="cost-formula"><b>保本价公式：</b>（采购成本 + 国内运费 + 国外运费）÷（1 − 佣金率 − 广告占比 − 提现率 − 其他费率 − 退货率 − 目标利润率）× 汇率 ${state.fx}<br><span class="muted">国外运费沿用当前物流方案；佣金率按该 SKU 当前佣金 / 售价估算。计算为原型演示，真实落地以成本中心为准。</span></div>
-      <div class="banner green" id="costPreview" style="margin-top:10px"><b>按当前输入计算：</b>保本价约 <b class="up">${floor == null ? '—' : rub(floor)}</b>（${mode.toUpperCase()}，含目标利润率 ${Number(cs.targetMargin || 0)}%）。保存后会同步到促销守护与利润测算。</div>
-      ${p.promo ? `<div class="small muted" style="margin-top:8px">当前活动价 ${rub(p.promo.actionPrice)}，保存后自动重判风险；也可直接手动覆盖保本价。</div>` : ''}
     `, `<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="saveCostArchive('${p.id}')">保存成本档案</button>`, 'wide');
   };
 
   window.saveCostArchive = id => {
     const p = byId(id), cs = readCostForm();
-    const nums = [cs.costR, cs.costF, cs.costO, cs.domestic, cs.adPct, cs.withdraw, cs.other, cs.ret, cs.targetMargin];
+    cs.targetMargin = p.costSettings ? Number(p.costSettings.targetMargin || 0) : 0;
+    const nums = [cs.costR, cs.costF, cs.costO, cs.domestic, cs.adPct, cs.withdraw, cs.other, cs.ret];
     if (nums.some(v => !isFinite(v) || v < 0)) { toast('请填写有效的非负数字'); return; }
     applyCostSettings(p, cs);
     p.weight = ($('#cs-weight') || {}).value || p.weight;
     p.dims = ($('#cs-dims') || {}).value || p.dims;
-    const override = Number(($('#cs-floor') || {}).value);
-    if (override > 0) {
-      p.floor = override;
-      if (p.promo) { p.promo.floor = override; p.promo.risk = p.promo.actionPrice < override; p.promo.loss = Math.max(0, override - p.promo.actionPrice); }
-    }
     if (!window.__BOOTSTRAP__) {
       try {
         const ov = JSON.parse(localStorage.getItem('ozon-cost-overrides') || '{}');
@@ -1112,7 +1097,7 @@
     fetch('/api/cost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: id, costSettings: p.costSettings, floor: p.floor, promo: p.promo, weight: p.weight, dims: p.dims }) }).catch(function () {});
     closeModal();
     render();
-    toast('成本档案已保存；保本价与促销风险已更新');
+    toast('成本档案已保存');
   };
 
   window.openNewProduct = () => {
@@ -1142,6 +1127,7 @@
       adImpressions30: 0, adClicks30: 0, organicClicks30: 0, adRevenue30: 0,
       marginRfbs: 0, marginFbp: 0, marginOgl: 0, best: 'rFBS',
       profit: { rfbs: zero(), fbp: zero(), ogl: zero() },
+      saleStatus: 'onsale',
       promo: null, search: { users7: 0, orders7: 0, gmv7: 0, top: '—', topUsers: 0, topOrders: 0, topGmv: 0, topPos: 0 },
       warehouses: STOCK_TYPES.map(t => ({ type: t[1], name: '待绑定仓库', available: 0, reserved: 0 })),
       costSettings: null, missingCost: true, floor: null, weight: v('np-weight'), dims: v('np-dims')
@@ -1218,13 +1204,6 @@
 
   window.openRankHelp = () => {
     modal('排名是什么意思？', `<div class="small" style="line-height:1.9"><b>排名</b>是 Ozon 搜索结果中的自然搜索位次，数字越小越靠前（1 = 第一条）。<br><br><b>关键词级排名</b>需要 Ozon Premium；未开通时显示 —，不会用 0 假装。<br><br>本页的「变化」是所选时间区间内最新一天相对前一天的位次变化：↑2 表示前进 2 名，↓1 表示后退 1 名。<br><br>趋势 sparkline 已移除，只保留「变化」，避免把噪声当趋势。</div>`, '<button class="btn primary" onclick="closeModal()">知道了</button>');
-  };
-
-  window.openPromoFormula = () => {
-    modal('保本价公式与来源', `<div class="banner blue"><div class="b-ico">i</div><div>促销守护的保本价不是拍脑袋：它来自每个商品的「成本档案」，改成本或目标利润率后会即时重算。</div></div>
-      <div class="cost-formula" style="margin-top:10px"><b>保本价 =（采购成本 + 国内运费 + 国外运费）÷（1 − 佣金率 − 广告占比 − 提现率 − 其他费率 − 退货率 − 目标利润率）× 汇率</b><br><span class="muted">国外运费按 rFBS / FBP / OGL 当前方案；佣金率按 SKU 当前佣金 / 售价估算。含目标利润率的「目标保本价」；若只看不亏，可把目标利润率填 0。</span></div>
-      <div class="small" style="margin-top:10px">促销风险判定：活动价 &lt; 成本档案保本价 → 风险；活动价 ≥ 保本价 → 安全。可在商品 360 或商品列表的「成本档案」里修改。</div>`,
-      `<button class="btn" onclick="closeModal();go('products')">去商品成本档案</button><button class="btn primary" onclick="closeModal()">关闭</button>`, 'wide');
   };
 
   window.toggleOwnerView = v => { state.ownerView = !!v; render(); toast(state.ownerView ? '已开启老板视角：总览显示多店汇总 KPI' : '已关闭老板视角：回到单店上下文'); };
@@ -1327,12 +1306,12 @@
   };
   window.openActivity = id => {
     const a = D.activities.find(x => x.id === id); if (!a) return;
-    const list = P.filter(p => p.promo && p.promo.name === a.name);
-    modal(`活动 · ${esc(a.name)}`, `<div class="grid g4">${kpi('类型', a.type, '', '', true)}${kpi('周期', a.start + ' ~ ' + a.end, '', '', true)}${kpi('折扣', a.discount + '%', '', '', true)}${kpi('我的商品', a.mine + ' 个', '', '', true)}</div><div class="divider"></div>${list.length ? `<div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">活动价</th><th class="num">保本价</th><th>风险</th></tr></thead><tbody>${list.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${rub(p.promo.actionPrice)}</td><td class="num">${rub(p.promo.floor)}</td><td><span class="pill ${p.promo.risk ? 'bad' : 'ok'}">${p.promo.risk ? '亏损' : '安全'}</span></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">这个活动里还没有我的商品</div>'}<div class="banner orange" style="margin-top:10px"><div class="b-ico">!</div><div>平台可能自动把商品加入活动；本页只读，V2 开放退出/改最低价。</div></div>`);
+    const list = (a.products && a.products.length) ? a.products : P.filter(p => p.promo && p.promo.name === a.name).map(p => ({ name: p.name, price: p.price, actionPrice: p.promo.actionPrice, maxActionPrice: p.promo.maxActionPrice || 0 }));
+    modal(`活动 · ${esc(a.name)}`, `<div class="grid g4">${kpi('类型', a.type, '', '', true)}${kpi('周期', a.start + ' ~ ' + a.end, '', '', true)}${kpi('折扣', a.discount ? a.discount + '%' : '—', '', '', true)}${kpi('我的商品', a.mine + ' 个', '', '', true)}</div><div class="divider"></div>${list.length ? `<div class="table-wrap"><table><thead><tr><th>商品</th><th class="num">原价</th><th class="num">活动价</th><th class="num">Ozon 最高限价</th></tr></thead><tbody>${list.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${rub(x.price)}</td><td class="num">${rub(x.actionPrice)}</td><td class="num">${x.maxActionPrice ? rub(x.maxActionPrice) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">这个活动里还没有我的商品</div>'}<div class="banner orange" style="margin-top:10px"><div class="b-ico">!</div><div>活动最高限价由 Ozon 后台设置；本页只读，不做价格风险判断。退出活动或改价请到 Ozon 后台操作。</div></div>`);
   };
   window.exitPromo = id => {
-    const p = byId(id), pr = p.promo;
-    modal(`退出活动确认 · ${esc(p.name)}`, `<div class="banner red"><div class="b-ico">⚠</div><div>这个操作会直接结束商品在当前活动的曝光，可能影响短期销量。V1 原型只做确认流程，不执行写操作。</div></div><div class="divider"></div><div class="small" style="line-height:1.9"><b>活动：</b>${esc(pr.name)}<br><b>活动价：</b>${rub(pr.actionPrice)} · <b>保本价：</b>${rub(pr.floor)}<br><b>单件亏损：</b>${rub(pr.loss)}<br><b>退出后：</b>恢复原价 ${rub(p.price)}，预计最优利润率 ${pct(bestMargin(p))}（${bestMode(p)}）</div>`, `<button class="btn" onclick="closeModal()">取消</button><button class="btn danger" onclick="closeModal();toast('V2 将开放写操作；本原型不执行（原型模拟）')">确认退出（V2 开放）</button>`);
+    const p = byId(id), pr = p.promo || {};
+    modal(`活动 · ${esc(p.name)}`, `<div class="banner blue"><div class="b-ico">i</div><div>活动最高限价由 Ozon 后台设置；退出活动或改价请直接在 Ozon 后台操作，本页只读展示。</div></div><div class="divider"></div><div class="small" style="line-height:1.9"><b>活动：</b>${esc(pr.name || '—')}<br><b>活动价：</b>${pr.actionPrice != null ? rub(pr.actionPrice) : '—'}<br><b>Ozon 最高限价：</b>${pr.maxActionPrice ? rub(pr.maxActionPrice) : '—'}</div>`, `<button class="btn primary" onclick="closeModal()">知道了</button>`);
   };
   window.openPrd = (page, sec) => {
     const p = D.prd[page]; if (!p) return;
@@ -1378,7 +1357,7 @@
   window.exportProfit = () => {
     const p = byId(state.profitProduct), price = state.simPrice || p.price;
     const plans = { rfbs: computePlan(p, 'rfbs', price, state.adPct, state.fx), fbp: computePlan(p, 'fbp', price, state.adPct, state.fx), ogl: computePlan(p, 'ogl', price, state.adPct, state.fx) };
-    downloadCSV('ozon_profit.csv', [['商品', '方案', '售价₽', '总成本¥', '利润¥', '利润率', '保本价₽'], ...['rfbs', 'fbp', 'ogl'].map(m => [p.name, m.toUpperCase(), price, plans[m].total.toFixed(2), plans[m].profit.toFixed(2), plans[m].margin.toFixed(1) + '%', p.missingCost ? '待补成本' : (p.floor || p.promo && p.promo.floor || '')])]);
+    downloadCSV('ozon_profit.csv', [['商品', '方案', '售价₽', '总成本¥', '利润¥', '利润率'], ...['rfbs', 'fbp', 'ogl'].map(m => [p.name, m.toUpperCase(), price, plans[m].total.toFixed(2), plans[m].profit.toFixed(2), plans[m].margin.toFixed(1) + '%']) ]);
   };
   window.exportOrders = () => downloadCSV('ozon_orders.csv', [['时间', '订单号', '货号', '商品', '数量', '金额', '状态'], ...D.orders.map(o => [o.t, o.no, o.offer, o.name, o.qty, o.amount, o.status])]);
 
@@ -1419,14 +1398,6 @@
           const p = byId(id); const o = ov[id];
           if (!p || !o || !o.costSettings) return;
           applyCostSettings(p, o.costSettings);
-          if (o.floor) {
-            p.floor = o.floor;
-            if (p.promo) {
-              p.promo.floor = o.floor;
-              p.promo.risk = p.promo.actionPrice < o.floor;
-              p.promo.loss = Math.max(0, o.floor - p.promo.actionPrice);
-            }
-          }
           if (o.weight) p.weight = o.weight;
           if (o.dims) p.dims = o.dims;
         });
@@ -1435,19 +1406,9 @@
       } catch (e) {}
     }
 
-    // 启动时把已保存的成本档案重新应用到利润/保本价，避免只显示输入框而利润率还是旧值
+    // 启动时把已保存的成本档案重新应用到利润，避免只显示输入框而利润率还是旧值
     P.forEach(function (p) {
-      if (!p.costSettings) return;
-      const savedFloor = p.floor;
-      applyCostSettings(p, p.costSettings);
-      if (savedFloor) {
-        p.floor = savedFloor;
-        if (p.promo) {
-          p.promo.floor = savedFloor;
-          p.promo.risk = p.promo.actionPrice < savedFloor;
-          p.promo.loss = Math.max(0, savedFloor - p.promo.actionPrice);
-        }
-      }
+      if (p.costSettings) applyCostSettings(p, p.costSettings);
     });
     initChartTip();
     try {
